@@ -1,0 +1,64 @@
+name: Publicar estante
+on:
+  push:
+    branches: [main]
+    paths: ['estante-site.zip', '.github/workflows/pages.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar site
+        env:
+          COLLECTION_TOKEN: ${{ secrets.COLLECTION_READ_TOKEN }}
+        run: |
+          python - <<'PY'
+          import csv, io, json, os, pathlib, re, urllib.request, zipfile
+          with zipfile.ZipFile('estante-site.zip') as z:
+              for n in z.namelist():
+                  p = pathlib.PurePosixPath(n)
+                  if p.is_absolute() or '..' in p.parts or not (n == 'index.html' or n == '.nojekyll' or n.startswith('covers/')):
+                      raise ValueError('Arquivo inesperado')
+              z.extractall('site')
+          p = pathlib.Path('site/index.html')
+          s = p.read_text(encoding='utf-8')
+          prefix = 'window.__GAMES__='
+          start = s.index(prefix) + len(prefix)
+          old, length = json.JSONDecoder().raw_decode(s[start:])
+          token = os.environ.get('COLLECTION_TOKEN')
+          if token:
+              req = urllib.request.Request('https://api.github.com/repos/UNREALWINS/unrealgames/contents/colecao.csv?ref=main', headers={'Authorization': 'Bearer '+token, 'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req) as r:
+                  rows = csv.DictReader(io.StringIO(r.read().decode('utf-8-sig')), delimiter=';')
+                  fields = {'t':'Título','p':'Plataforma','g':'Gênero','y':'Ano de Lançamento','pub':'Publicador','dev':'Desenvolvedor'}
+                  if 'Ano' in rows.fieldnames and fields['y'] not in rows.fieldnames: fields['y']='Ano'
+                  if not set(fields.values()).issubset(rows.fieldnames): raise ValueError('Cabecalho invalido')
+                  old = [{k:row[v] for k,v in fields.items()} for row in rows if row['Título'] and row['Plataforma']]
+              if not old: raise ValueError('Colecao vazia')
+          clean = [{k:g.get(k,'') for k in ('t','p','g','y','pub','dev')} for g in old]
+          data = json.dumps(clean, ensure_ascii=False).replace('<',chr(92)+'u003c').replace(chr(8232),chr(92)+'u2028').replace(chr(8233),chr(92)+'u2029')
+          p.write_text(s[:start]+data+s[start+length:], encoding='utf-8')
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
