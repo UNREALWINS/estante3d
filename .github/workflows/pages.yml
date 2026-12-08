@@ -600,7 +600,7 @@ jobs:
           s = s.replace('function paintDetailSpin(){','function paintDetailSpin(){if(detailCube&&detailCube._caseRender)detailCube._caseRender(detailAngle);',1)
           assert 'id="dOvrSave"' in s
           s = s.replace('</head>', "<style id=\"estante-dark-motion\">\nbody{background:radial-gradient(ellipse at 18% 18%,#26303a 0%,transparent 52%),radial-gradient(ellipse at 82% 78%,#252333 0%,transparent 56%),linear-gradient(135deg,#0a1018,#161c25 28%,#182725 56%,#221d29 78%,#0b0d12);background-size:175% 175%,180% 180%,240% 240%;background-position:0% 0%,100% 100%,0% 50%;animation:estanteNight 36s ease-in-out infinite alternate}\n@keyframes estanteNight{0%{background-position:0% 0%,100% 100%,0% 50%}50%{background-position:65% 20%,35% 80%,55% 65%}100%{background-position:100% 100%,0% 0%,100% 50%}}\n#detail .ovr #dOvrRefresh{position:static;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;padding:5px 8px;min-height:30px;font-size:11px;line-height:1.25;white-space:normal;max-width:150px;border-radius:7px}\n#detail .ovr #dOvrSave{flex:0 0 auto}\n@media(max-width:600px){#detail .ovr{justify-content:center}#detail .ovr input{flex:1 1 100%;min-width:0}#detail .ovr #dOvrRefresh{font-size:11px}}\n@media(prefers-reduced-motion:reduce){body{animation:none}}\n</style>"+'</head>',1)
-          # ScreenScraper: Atari 2600 and PS1; no credentials in generated files or logs.
+          # ScreenScraper: Atari 2600, PS1, NES and Famicom; no credentials in generated files or logs.
           import urllib.error
           ss_auth={'devid':os.getenv('SS_DEVID',''),'devpassword':os.getenv('SS_DEVPASSWORD',''),'softname':'Estante3D','output':'json'}
           if os.getenv('SS_USER') and os.getenv('SS_PASSWORD'):
@@ -609,8 +609,9 @@ jobs:
           ss_dir.mkdir(parents=True,exist_ok=True)
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
-          ss_systems={'atari 2600/vcs':26,'playstation':57}
+          ss_systems={'atari 2600/vcs':26,'playstation':57,'nes':3,'family computer / famicom':3}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:0 if item[1]['p'].strip().casefold() in ('nes','family computer / famicom') else 1))
           ss_report={}
           ss_stop=False
           ss_last=0
@@ -702,9 +703,10 @@ jobs:
                           region=m.get('region')
                           if kind in kinds and isinstance(region,str) and re.fullmatch(r'[a-z]{2,4}',region):
                               available.setdefault(region,set()).add(kind)
-                  region_order=['br','us','wor','eu','jp','fr']
+                  platform=g['p'].strip().casefold()
+                  region_order=['jp'] if platform=='family computer / famicom' else (['us','br','eu','wor','fr'] if platform=='nes' else ['br','us','wor','eu','jp','fr'])
                   # Prefer completeness; when tied prefer Brazilian artwork, then North American.
-                  regions=sorted((x for x in available if 'box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x]),key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
+                  regions=sorted((x for x in available if (platform!='family computer / famicom' or x=='jp') and (platform!='nes' or x not in ('jp','kr','cn','tw','asi')) and ('box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x])), key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
                   files={}
                   region=regions[0] if regions else None
                   if region:
@@ -720,7 +722,7 @@ jobs:
                   memo.write_text(json.dumps(result),encoding='utf-8')
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
-              print('ScreenScraper: developer credentials configured; starting Atari and PS1 scrape.')
+              print('ScreenScraper: developer credentials configured; starting NES/Famicom, Atari and PS1 scrape.')
               def ss_safe_error(e):
                   label=str(e)
                   if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',label): return label
@@ -756,7 +758,7 @@ jobs:
               print('ScreenScraper scrape skipped: developer secrets missing.')
           (ss_dir/'report.json').write_text(json.dumps(ss_report,ensure_ascii=False,indent=2),encoding='utf-8')
           ss_map={k:v['files'] for k,v in ss_report.items() if v.get('files')}
-          for platform in ('Atari 2600/VCS','PlayStation'):
+          for platform in ('NES','Family Computer / Famicom','Atari 2600/VCS','PlayStation'):
               targets=[k for k,g in ss_targets.items() if g['p'].strip().casefold()==platform.casefold()]
               results=[ss_report[k] for k in targets if k in ss_report]
               statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
@@ -767,7 +769,7 @@ jobs:
           ss_js+=r'''
           function paintScreenScraperMedia(back,spine,front,g,s){
             const art=SS_MEDIA[ovrKey(g)];
-            if(!["atari","ps1"].includes(g.key)||!art||OVR[ovrKey(g)])return;
+            if(!["atari","ps1","nes","fc"].includes(g.key)||!art||OVR[ovrKey(g)])return;
             const oldWrap=wrapFor(g);
             if(oldWrap&&!(art.front&&art.spine&&art.back))return;
             function paint(face,url){
@@ -812,14 +814,24 @@ jobs:
           atari_geometry_js='const ATARI_SPINE_RATIOS='+json.dumps(ss_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           atari_geometry_js+='const ATARI_MEDIAN_RATIO='+json.dumps(ss_median_ratio)+';\n'
           atari_geometry_js+='const PS1_SPINE_RATIOS='+json.dumps(ps1_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          nintendo_spine_ratios={}
+          for key,files in ss_map.items():
+              if ss_targets[key]['p'].strip().casefold() not in ('nes','family computer / famicom') or not files.get('spine'): continue
+              try:
+                  width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
+                  ratio=width/height
+                  if .035<=ratio<=.65: nintendo_spine_ratios[key]=round(ratio,7)
+              except Exception: pass
+          print('NES/Famicom spine thickness:',len(nintendo_spine_ratios),'measured')
+          atari_geometry_js+='const NINTENDO_SPINE_RATIOS='+json.dumps(nintendo_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           atari_geometry_js+=r'''
           function physicalCaseSpec(g){
             const base=SPECS[g.key]||SPECS.pc;
-            if(!["atari","ps1"].includes(g.key))return base;
+            if(!["atari","ps1","nes","fc"].includes(g.key))return base;
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
-            if(g.key==="ps1"){
-              const ratio=usesScan?PS1_SPINE_RATIOS[key]:null;
+            if(["ps1","nes","fc"].includes(g.key)){
+              const ratio=usesScan?(g.key==="ps1"?PS1_SPINE_RATIOS[key]:NINTENDO_SPINE_RATIOS[key]):null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
             }
             const ratio=(usesScan?ATARI_SPINE_RATIOS[key]:null)||ATARI_MEDIAN_RATIO;
@@ -835,6 +847,53 @@ jobs:
               ('buildCube(g,SPECS[g.key]||SPECS.pc,', 'buildCube(g,physicalCaseSpec(g),')
           ]:
               assert s.count(old)==1, 'Atari geometry anchor: '+old
+              s=s.replace(old,new,1)
+          # Independent shelf zoom: keep the same focus and adapt virtualization and input sensitivity.
+          zoom_markup='''<aside id="shelfZoomControl" aria-label="Zoom da estante"><label for="shelfZoom">Zoom</label><button type="button" id="shelfZoomPlus" aria-label="Aproximar">+</button><input type="range" id="shelfZoom" min="55" max="180" step="5" value="100" aria-label="Zoom da estante"><button type="button" id="shelfZoomMinus" aria-label="Afastar">−</button><button type="button" id="shelfZoomReset" title="Restaurar zoom de 100%" aria-label="Restaurar zoom de 100%">100%</button></aside>'''
+          zoom_css='''<style id="shelf-zoom-style">
+          #shelfZoomControl{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:42;display:flex;flex-direction:column;align-items:center;gap:8px;padding:11px 8px;background:#13151aee;border:1px solid var(--line);border-radius:14px;color:var(--ink);box-shadow:0 6px 22px #0005;touch-action:none;user-select:none}
+          #shelfZoomControl label{font-size:10px;color:var(--muted)}
+          #shelfZoom{writing-mode:vertical-lr;direction:rtl;width:24px;height:clamp(85px,24vh,180px);accent-color:var(--accent);cursor:ns-resize;touch-action:none}
+          #shelfZoomControl button{font:inherit;font-size:18px;color:var(--ink);background:transparent;border:0;cursor:pointer;min-width:28px;min-height:26px;border-radius:6px}
+          #shelfZoomControl button:hover{background:#ffffff15}
+          #shelfZoomControl button:focus-visible,#shelfZoom:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+          #shelfZoomControl #shelfZoomReset{font-size:11px;font-variant-numeric:tabular-nums;min-width:34px;color:var(--accent)}
+          @media(max-width:600px){#shelfZoomControl{right:6px;gap:5px;padding:7px 4px}#shelfZoom{height:clamp(70px,18vh,120px)}}
+          @media(max-height:420px){#shelfZoom{height:65px}#shelfZoomControl{gap:3px;padding:5px}}
+          </style>'''
+          assert s.count('<div id="floor"></div>')==1
+          s=s.replace('<div id="floor"></div>','<div id="floor"></div>'+zoom_markup,1)
+          s=s.replace('</head>',zoom_css+'</head>',1)
+          zoom_js=r'''
+          let shelfZoom=1;
+          try{const saved=localStorage.getItem("shelf.zoom");if(saved!==null){const z=Number(saved);if(Number.isFinite(z))shelfZoom=Math.max(.55,Math.min(1.8,z));}}catch(_){}
+          const shelfZoomInput=document.getElementById("shelfZoom");
+          const shelfZoomReset=document.getElementById("shelfZoomReset");
+          function syncShelfZoom(){
+            const pct=Math.round(shelfZoom*100);
+            shelfZoomInput.value=String(pct);shelfZoomReset.textContent=pct+"%";
+            shelfZoomInput.setAttribute("aria-valuetext",pct+" por cento");
+          }
+          function setShelfZoom(z){
+            shelfZoom=Math.round(Math.max(.55,Math.min(1.8,z))*20)/20;
+            try{localStorage.setItem("shelf.zoom",String(shelfZoom));}catch(_){}
+            syncShelfZoom();previewClear();shelf.style.transition="none";applyCamera();render(true);
+          }
+          shelfZoomInput.addEventListener("input",()=>setShelfZoom(Number(shelfZoomInput.value)/100));
+          document.getElementById("shelfZoomPlus").addEventListener("click",()=>setShelfZoom(shelfZoom+.1));
+          document.getElementById("shelfZoomMinus").addEventListener("click",()=>setShelfZoom(shelfZoom-.1));
+          shelfZoomReset.addEventListener("click",()=>setShelfZoom(1));
+          syncShelfZoom();
+          window.addEventListener("resize",()=>{applyCamera();render(false);});
+          '''
+          for old,new in [
+              ('function applyCamera(){',zoom_js+'\nfunction applyCamera(){'),
+              ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'camera.style.top="calc(54% + "+Math.max(0,(shelfZoom-1)*Math.min(120,window.innerHeight*.16))+"px)";\n  camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg) scale3d('+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom})'+chr(96)+';'),
+              ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*shelfZoom)+650);'),
+              ('centerX-dx*1.4,0,totalW','centerX-dx*1.4/shelfZoom,0,totalW'),
+              ('centerX+(e.deltaY+e.deltaX)*0.9,0,totalW','centerX+(e.deltaY+e.deltaX)*0.9/shelfZoom,0,totalW')
+          ]:
+              assert s.count(old)==1, 'Zoom anchor: '+old
               s=s.replace(old,new,1)
           p.write_text(s, encoding='utf-8')
           PY
