@@ -877,7 +877,7 @@ jobs:
           function setShelfZoom(z){
             shelfZoom=Math.round(Math.max(.55,Math.min(1.8,z))*20)/20;
             try{localStorage.setItem("shelf.zoom",String(shelfZoom));}catch(_){}
-            syncShelfZoom();previewClear();shelf.style.transition="none";applyCamera();render(true);
+            syncShelfZoom();stopMotion();previewClear();shelf.style.transition="none";applyCamera();render(true);
           }
           shelfZoomInput.addEventListener("input",()=>setShelfZoom(Number(shelfZoomInput.value)/100));
           document.getElementById("shelfZoomPlus").addEventListener("click",()=>setShelfZoom(shelfZoom+.1));
@@ -890,8 +890,9 @@ jobs:
               ('function applyCamera(){',zoom_js+'\nfunction applyCamera(){'),
               ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'camera.style.top="calc(54% + "+Math.max(0,(shelfZoom-1)*Math.min(120,window.innerHeight*.16))+"px)";\n  camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg) scale3d('+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom})'+chr(96)+';'),
               ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*shelfZoom)+650);'),
-              ('centerX-dx*1.4,0,totalW','centerX-dx*1.4/shelfZoom,0,totalW'),
-              ('centerX+(e.deltaY+e.deltaX)*0.9,0,totalW','centerX+(e.deltaY+e.deltaX)*0.9/shelfZoom,0,totalW')
+              ('moveShelf(centerX-dx*1.4);','moveShelf(centerX-dx*1.4/shelfZoom);'),
+              ('clamp(-dx*1.4/dt,-5,5)','clamp(-dx*1.4/(dt*shelfZoom),-5/shelfZoom,5/shelfZoom)'),
+              ('moveShelf(centerX+(e.deltaY+e.deltaX)*.9);','moveShelf(centerX+(e.deltaY+e.deltaX)*.9/shelfZoom);')
           ]:
               assert s.count(old)==1, 'Zoom anchor: '+old
               s=s.replace(old,new,1)
