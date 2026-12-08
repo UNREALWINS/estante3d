@@ -145,6 +145,10 @@ jobs:
           assert s.count('function brandGraphic(g,s){') == 1
           s = s.replace('function brandGraphic(g,s){', 'const IMPORTED_PLATFORM_LOGOS='+json.dumps(imported)+';\nfunction brandGraphic(g,s){if(IMPORTED_PLATFORM_LOGOS[g.key])return IMPORTED_PLATFORM_LOGOS[g.key];',1)
           s = s.replace('spineLogoPart(paper,"spine-brand",graphic.asset,0,brandH,D,paperH,brand)', 'spineLogoPart(paper,"spine-brand",graphic.asset,0,brandH,D,paperH,graphic.background||brand)',1)
+          # GameCube: reverse reading direction of reconstructed spine logo and title only.
+          marker = '    if(pub)spinePart(paper,"spine-publisher",pub,1-pubH,pubH,D,paperH,"transparent",ink,600,.48);'
+          assert s.count(marker) == 1
+          s = s.replace(marker, marker+'\n    if(g.key==="gc"){for(const line of paper.querySelectorAll(".spine-logo-line,.spine-title .spine-line"))line.style.transform="translate(-50%,-50%) rotate(-90deg)";}',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
