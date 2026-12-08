@@ -600,7 +600,7 @@ jobs:
           s = s.replace('function paintDetailSpin(){','function paintDetailSpin(){if(detailCube&&detailCube._caseRender)detailCube._caseRender(detailAngle);',1)
           assert 'id="dOvrSave"' in s
           s = s.replace('</head>', "<style id=\"estante-dark-motion\">\nbody{background:radial-gradient(ellipse at 18% 18%,#26303a 0%,transparent 52%),radial-gradient(ellipse at 82% 78%,#252333 0%,transparent 56%),linear-gradient(135deg,#0a1018,#161c25 28%,#182725 56%,#221d29 78%,#0b0d12);background-size:175% 175%,180% 180%,240% 240%;background-position:0% 0%,100% 100%,0% 50%;animation:estanteNight 36s ease-in-out infinite alternate}\n@keyframes estanteNight{0%{background-position:0% 0%,100% 100%,0% 50%}50%{background-position:65% 20%,35% 80%,55% 65%}100%{background-position:100% 100%,0% 0%,100% 50%}}\n#detail .ovr #dOvrRefresh{position:static;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;padding:5px 8px;min-height:30px;font-size:11px;line-height:1.25;white-space:normal;max-width:150px;border-radius:7px}\n#detail .ovr #dOvrSave{flex:0 0 auto}\n@media(max-width:600px){#detail .ovr{justify-content:center}#detail .ovr input{flex:1 1 100%;min-width:0}#detail .ovr #dOvrRefresh{font-size:11px}}\n@media(prefers-reduced-motion:reduce){body{animation:none}}\n</style>"+'</head>',1)
-          # ScreenScraper pilot: Atari 2600 only; no credentials in generated files or logs.
+          # ScreenScraper: Atari 2600 and PS1; no credentials in generated files or logs.
           import urllib.error
           ss_auth={'devid':os.getenv('SS_DEVID',''),'devpassword':os.getenv('SS_DEVPASSWORD',''),'softname':'Estante3D','output':'json'}
           if os.getenv('SS_USER') and os.getenv('SS_PASSWORD'):
@@ -609,12 +609,13 @@ jobs:
           ss_dir.mkdir(parents=True,exist_ok=True)
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
-          ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold()=='atari 2600/vcs'}
+          ss_systems={'atari 2600/vcs':26,'playstation':57}
+          ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
           ss_report={}
           ss_stop=False
           ss_last=0
           ss_interval=2.1
-          ss_remaining=200
+          ss_remaining=650
           def ss_request(endpoint,params,limit=16000000):
               global ss_last,ss_stop,ss_remaining
               if ss_stop or ss_remaining<=0: raise RuntimeError('quota_or_stop')
@@ -654,8 +655,8 @@ jobs:
               if isinstance(names,list): out.extend(n.get('text','') for n in names if isinstance(n,dict))
               elif isinstance(names,dict): out.extend(v for v in names.values() if isinstance(v,str))
               return {original_norm(x) for x in out if isinstance(x,str) and x}
-          def ss_store(gid,kind,region):
-              raw=ss_request('mediaJeu.php',{'systemeid':26,'jeuid':gid,'media':kind+'('+region+')','maxheight':1400,'maxwidth':2400})
+          def ss_store(system_id,gid,kind,region):
+              raw=ss_request('mediaJeu.php',{'systemeid':system_id,'jeuid':gid,'media':kind+'('+region+')','maxheight':1400,'maxwidth':2400})
               if raw.startswith(bytes.fromhex('89504e470d0a1a0a')): ext='.png'
               elif raw.startswith(bytes.fromhex('ffd8ff')): ext='.jpg'
               else: return None
@@ -668,6 +669,7 @@ jobs:
               except Exception: return None
               return name
           def ss_game(g):
+              system_id=ss_systems[g['p'].strip().casefold()]
               key=g['p']+'|'+g['t']
               token=hashlib.sha256(key.encode()).hexdigest()[:28]
               memo=ss_cache/(token+'.json')
@@ -677,11 +679,11 @@ jobs:
                       if cached.get('files') and time.time()-memo.stat().st_mtime<14*86400 and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
-              data=ss_json('jeuRecherche.php',{'systemeid':26,'recherche':g['t']})
+              data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':g['t']})
               games=data.get('jeux',[])
               if isinstance(games,dict): games=games.get('jeu',[])
               if isinstance(games,dict): games=[games]
-              exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and original_norm(g['t']) in ss_names(x) and str((x.get('systeme') or {}).get('id',26))=='26'}
+              exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and original_norm(g['t']) in ss_names(x) and str((x.get('systeme') or {}).get('id',system_id))==str(system_id)}
               if len(exact)!=1:
                   result={'status':'no_unique_match'}
               else:
@@ -689,7 +691,7 @@ jobs:
                   # Pick a single region per box; don't mix unrelated editions.
                   media=game.get('medias',[])
                   if not isinstance(media,list) or not media:
-                      info=ss_json('jeuInfos.php',{'systemeid':26,'gameid':gid})
+                      info=ss_json('jeuInfos.php',{'systemeid':system_id,'gameid':gid})
                       media=(info.get('jeu') or {}).get('medias',[])
                   kinds={'box-2D':'front','box-2D-side':'spine','box-2D-back':'back','box-texture':'texture','box-scan':'scan'}
                   available={}
@@ -709,7 +711,7 @@ jobs:
                       for kind in ('box-2D','box-2D-side','box-2D-back','box-texture','box-scan'):
                           if kind not in available[region] or ss_stop: continue
                           try:
-                              name=ss_store(gid,kind,region)
+                              name=ss_store(system_id,gid,kind,region)
                               if name: files[kinds[kind]]=name
                           except RuntimeError:
                               if ss_stop: break
@@ -718,7 +720,7 @@ jobs:
                   memo.write_text(json.dumps(result),encoding='utf-8')
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
-              print('ScreenScraper: developer credentials configured; starting Atari pilot.')
+              print('ScreenScraper: developer credentials configured; starting Atari and PS1 scrape.')
               def ss_safe_error(e):
                   label=str(e)
                   if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',label): return label
@@ -751,15 +753,21 @@ jobs:
                           shutil.copyfile(ss_cache/name,ss_dir/name)
                   ss_report[key]=result
           else:
-              print('ScreenScraper Atari pilot skipped: developer secrets missing.')
+              print('ScreenScraper scrape skipped: developer secrets missing.')
           (ss_dir/'report.json').write_text(json.dumps(ss_report,ensure_ascii=False,indent=2),encoding='utf-8')
           ss_map={k:v['files'] for k,v in ss_report.items() if v.get('files')}
-          print('ScreenScraper Atari:',len(ss_map),'/',len(ss_targets),'unique titles; statuses:',{x:sum(v['status']==x for v in ss_report.values()) for x in set(v['status'] for v in ss_report.values())})
-          ss_js='const SS_ATARI='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          for platform in ('Atari 2600/VCS','PlayStation'):
+              targets=[k for k,g in ss_targets.items() if g['p'].strip().casefold()==platform.casefold()]
+              results=[ss_report[k] for k in targets if k in ss_report]
+              statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
+              print('ScreenScraper '+platform+':',sum(k in ss_map for k in targets),'/',len(targets),'unique titles; statuses:',statuses)
+              print('ScreenScraper '+platform+' media:',{face:sum(face in ss_map.get(k,{}) for k in targets) for face in ('front','spine','back','texture','scan')})
+              print('ScreenScraper '+platform+' unmatched:',[ss_targets[k]['t'] for k in targets if ss_report.get(k,{}).get('status')=='no_unique_match'])
+          ss_js='const SS_MEDIA='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+=r'''
-          function paintScreenScraperAtari(back,spine,front,g,s){
-            const art=SS_ATARI[ovrKey(g)];
-            if(g.key!=="atari"||!art||OVR[ovrKey(g)])return;
+          function paintScreenScraperMedia(back,spine,front,g,s){
+            const art=SS_MEDIA[ovrKey(g)];
+            if(!["atari","ps1"].includes(g.key)||!art||OVR[ovrKey(g)])return;
             const oldWrap=wrapFor(g);
             if(oldWrap&&!(art.front&&art.spine&&art.back))return;
             function paint(face,url){
@@ -774,15 +782,15 @@ jobs:
           '''
           assert s.count('function renderFullWrap(back,spine,front,g,s,W,H,D){')==1
           s=s.replace('function renderFullWrap(back,spine,front,g,s,W,H,D){',ss_js+'function renderFullWrap(back,spine,front,g,s,W,H,D){',1)
-          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintScreenScraperAtari(back,spn,cover,game,spec);'),('  cube.append(back,spL,spR,top,bot,front);','  paintScreenScraperAtari(back,spL,front,g,s);')]:
+          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintScreenScraperMedia(back,spn,cover,game,spec);'),('  cube.append(back,spL,spR,top,bot,front);','  paintScreenScraperMedia(back,spL,front,g,s);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
-          s=s.replace('function hasCov(g){','function hasCov(g){if(SS_ATARI[ovrKey(g)]?.front)return true;',1)
+          s=s.replace('function hasCov(g){','function hasCov(g){if(SS_MEDIA[ovrKey(g)]?.front)return true;',1)
           # Atari: use the actual spine aspect ratio to set the physical thickness of each box.
           import statistics
           ss_spine_ratios={}
           for key,files in ss_map.items():
-              if not files.get('spine'): continue
+              if ss_targets[key]['p'].strip().casefold()!='atari 2600/vcs' or not files.get('spine'): continue
               try:
                   width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
                   ratio=width/height
@@ -796,7 +804,7 @@ jobs:
           function physicalCaseSpec(g){
             const base=SPECS[g.key]||SPECS.pc;
             if(g.key!=="atari")return base;
-            const key=ovrKey(g),art=SS_ATARI[key];
+            const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             const ratio=(usesScan?ATARI_SPINE_RATIOS[key]:null)||ATARI_MEDIAN_RATIO;
             return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
