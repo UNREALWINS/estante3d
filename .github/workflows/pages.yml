@@ -691,12 +691,27 @@ jobs:
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
               print('ScreenScraper: developer credentials configured; starting Atari pilot.')
-              if 'ssid' in ss_auth:
+              def ss_safe_error(e):
+                  label=str(e)
+                  if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',label): return label
+                  return type(e).__name__
+              # Separate developer validation from optional member authentication.
+              ss_member={k:ss_auth.pop(k) for k in ('ssid','sspassword') if k in ss_auth}
+              try:
+                  ss_json('ssinfraInfos.php',{})
+                  print('ScreenScraper: developer validation OK.')
+              except Exception as e:
+                  ss_stop=True
+                  print('ScreenScraper: developer validation failed:',ss_safe_error(e))
+              finally:
+                  ss_auth.update(ss_member)
+              if 'ssid' in ss_auth and not ss_stop:
                   try:
                       ss_json('ssuserInfos.php',{})
                       print('ScreenScraper: user authentication and quota check completed.')
-                  except Exception:
-                      print('ScreenScraper: user authentication/quota check unsuccessful; inspect report statuses.')
+                  except Exception as e:
+                      ss_stop=True
+                      print('ScreenScraper: user authentication failed:',ss_safe_error(e))
               for key,g in ss_targets.items():
                   try: result=ss_game(g)
                   except RuntimeError as e: result={'status':str(e) if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',str(e)) else 'request_failed'}
