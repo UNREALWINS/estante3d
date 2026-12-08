@@ -59,6 +59,12 @@ jobs:
           s = s.replace('function select(idx){', detail_spin+'\nfunction select(idx){', 1)
           s = s.replace('host.appendChild(cube);', 'host.appendChild(cube); startDetailSpin(cube);', 1)
           s = s.replace('function deselect(){', 'function deselect(){ stopDetailSpin();', 1)
+          spine_code = "function psSpineBlock(n){const four=n===4,c=four?\"#fff\":\"#111\",bg=four?\"#2452b0\":\"#fff\";const digit=four?\"M 52 2 L 39 15 H 58 M 52 2 V 22\":\"M 58 2 H 39 V 12 H 51 Q 58 12 58 17 Q 58 22 51 22 H 39\";return svgUrl(`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 112\"><rect width=\"40\" height=\"112\" fill=\"${bg}\"/>${psMonoMark(c,6,4,.875)}<g transform=\"translate(27 33) rotate(90) scale(1.12 .83)\" fill=\"none\" stroke=\"${c}\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 0 2 H 12 Q 17 2 17 7 Q 17 12 12 12 H 5 Q 0 12 0 17 V 22 M 34 2 H 25 Q 20 2 20 7 Q 20 12 25 12 H 29 Q 34 12 34 17 Q 34 22 29 22 H 20 ${digit}\"/></g><rect y=\"110\" width=\"40\" height=\"2\" fill=\"${four?\"#fff\":\"#1260c5\"}\"/></svg>`);}\n"
+          assert s.count('function ps4Block(){') == 1
+          s = s.replace('function ps4Block(){', spine_code+'\nfunction ps4Block(){', 1)
+          s, n4 = re.subn(r'case "ps4": return \{asset:ps4Block\(\),height:[.0-9]+\};', 'case "ps4": return {asset:psSpineBlock(4),ratio:112/40,background:"#2452b0"};', s)
+          s, n5 = re.subn(r'case "ps5": return \{asset:ps5Block\(\),height:[.0-9]+\};', 'case "ps5": return {asset:psSpineBlock(5),ratio:112/40,background:"#ffffff"};', s)
+          assert n4 == n5 == 1
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
