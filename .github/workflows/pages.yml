@@ -646,7 +646,7 @@ jobs:
               if memo.is_file():
                   try:
                       cached=json.loads(memo.read_text())
-                      if time.time()-memo.stat().st_mtime<14*86400 and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()): return cached
+                      if cached.get('files') and time.time()-memo.stat().st_mtime<14*86400 and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
               data=ss_json('jeuRecherche.php',{'systemeid':26,'recherche':g['t']})
@@ -686,10 +686,17 @@ jobs:
                           except RuntimeError:
                               if ss_stop: break
                   result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files}
-              if not ss_stop:
+              if not ss_stop and result.get('files'):
                   memo.write_text(json.dumps(result),encoding='utf-8')
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
+              print('ScreenScraper: developer credentials configured; starting Atari pilot.')
+              if 'ssid' in ss_auth:
+                  try:
+                      ss_json('ssuserInfos.php',{})
+                      print('ScreenScraper: user authentication and quota check completed.')
+                  except Exception:
+                      print('ScreenScraper: user authentication/quota check unsuccessful; inspect report statuses.')
               for key,g in ss_targets.items():
                   try: result=ss_game(g)
                   except RuntimeError as e: result={'status':str(e) if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',str(e)) else 'request_failed'}
