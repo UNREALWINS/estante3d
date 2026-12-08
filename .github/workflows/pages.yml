@@ -90,6 +90,14 @@ jobs:
           s = s.replace('nintendoSwitchStrip("Nintendo Switch")', 'nintendoSwitchStrip("Switch")').replace('nintendoSwitchStrip("Nintendo Switch 2")', 'nintendoSwitchStrip("Switch 2")')
           legacy = '  case "nes": case "snes": case "sfc": case "n64": case "gc": case "gb": case "gbc": case "gba": return {asset:nintendoOfficialStrip(s.label),height:.18};\n'
           s = s.replace('  case "wii": return {asset:wiiStrip', legacy+'  case "wii": return {asset:wiiStrip', 1)
+          official_atari_psp = "function atariOfficialSpine(){return svgUrl(`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 100\"><rect width=\"40\" height=\"100\" fill=\"#fff\"/><g transform=\"translate(5 5) scale(1.25)\"><path fill=\"#E4202E\" d=\"M0 21.653s3.154-.355 5.612-2.384c2.339-1.93 3.185-3.592 3.77-5.476.584-1.885.671-6.419.671-7.764V2.346H8.598v1.365c-.024 2.041-.2 5.918-1.135 8.444C5.203 18.242 0 18.775 0 18.775zm24 0s-3.154-.355-5.61-2.384c-2.342-1.93-3.187-3.592-3.772-5.476-.583-1.885-.671-6.419-.671-7.764V2.346H15.4l.001 1.365c.024 2.041.202 5.918 1.138 8.444 2.258 6.087 7.46 6.62 7.46 6.62zM10.659 2.348h2.685v19.306H10.66Z\"/></g><text transform=\"translate(20 65) rotate(90)\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"#E4202E\" font-family=\"Arial,Helvetica,sans-serif\" font-size=\"13\" font-weight=\"700\">ATARI</text></svg>`);}\nfunction pspOfficialSpine(){return svgUrl(`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 112\"><rect width=\"40\" height=\"112\" fill=\"#080808\"/>${psMonoMark(\"#fff\",6,4,.875)}<g transform=\"translate(20 69) rotate(90) scale(2.875) translate(-12 -12)\"><path fill=\"#FFFFFF\" d=\"M0 9.93v.296h7.182v1.626H.001v2.217h.295v-1.921h7.182V9.93zm11.29 0v3.844H7.478v.296h4.124v-3.844h3.813V9.93zm5.233 0v.296h7.182v1.626h-7.182v2.217h.296v-1.921H24V9.93z\"/></g></svg>`);}\n"
+          assert s.count('function brandGraphic(g,s){') == 1
+          s = s.replace('function brandGraphic(g,s){', official_atari_psp+'\nfunction brandGraphic(g,s){', 1)
+          s, np = re.subn(r'case "psp": return \{asset:[^\n]+\};', 'case "psp": return {asset:pspOfficialSpine(),ratio:112/40,background:"#080808"};', s)
+          assert np == 1
+          s, na = re.subn(r'case "atari": return \{asset:[^\n]+\};', 'case "atari": return {asset:atariOfficialSpine(),ratio:100/40,background:"#fff"};', s)
+          if not na: s = s.replace('function brandGraphic(g,s){switch(g.key){', 'function brandGraphic(g,s){switch(g.key){\n  case "atari": return {asset:atariOfficialSpine(),ratio:100/40,background:"#fff"};', 1)
+          assert s.count('asset:atariOfficialSpine()') == 1
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
