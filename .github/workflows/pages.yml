@@ -267,22 +267,7 @@ jobs:
               if not m: continue
               title=m[1]
               aliases={nes_norm(title)}
-              article=re.match(r'(.+), (The|A|An)(.*)
-          PY
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Publicar
-        id: deployment
-        uses: actions/deploy-pages@v4
-,title,re.I)
+              article=re.match(r'(.+), (The|A|An)(.*)$',title,re.I)
               if article: aliases.add(nes_norm(article[2]+' '+article[1]+article[3]))
               for alias in aliases: nes_index.setdefault(alias,set()).add(name)
           nes_dir=pathlib.Path('site/covers/nes-archive')
