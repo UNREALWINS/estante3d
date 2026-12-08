@@ -227,6 +227,97 @@ jobs:
           s = s.replace('function loadCover(faceEl,game,spec){',ps3_brand+'\nfunction loadCover(faceEl,game,spec){',1)
           s = s.replace('  applyPS3FullFront(cover,game,spec);','  applyPS3FullFront(cover,game,spec);\n  ensurePS3Brand(cover,game,spec);',1)
           s = s.replace('  applyPS3FullFront(front,g,s);','  applyPS3FullFront(front,g,s);\n  ensurePS3Brand(front,g,s);',1)
+          # NES: original US front scans from the requested Internet Archive collection.
+          import hashlib, unicodedata, urllib.parse, struct, concurrent.futures
+          from html.parser import HTMLParser
+          nes_base = 'https://archive.org/download/nes_classic_box_art/NES%20Box%20Art%20%28USA%29%20742%20Covers/'
+          nes_prefix = 'NES Box Art (USA) 742 Covers/'
+          def nes_norm(t):
+              return ''.join(c for c in unicodedata.normalize('NFKD',t).casefold() if c.isalnum())
+          def nes_read(url,limit):
+              req=urllib.request.Request(url,headers={'User-Agent':'Estante3D/1.0'})
+              with urllib.request.urlopen(req,timeout=15) as response:
+                  raw=response.read(limit+1)
+              if len(raw)>limit: raise ValueError('oversize')
+              return raw
+          class NESLinks(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.names=set()
+              def handle_starttag(self,tag,attrs):
+                  if tag=='a':
+                      href=dict(attrs).get('href','')
+                      path=urllib.parse.unquote(urllib.parse.urlsplit(href).path)
+                      name=path.rsplit('/',1)[-1]
+                      if name.lower().endswith('.png'): self.names.add(name)
+          nes_names={'Ghostbusters (USA).png','Infiltrator (USA).png','Operation Wolf (USA).png'}
+          try:
+              metadata=json.loads(nes_read('https://archive.org/metadata/nes_classic_box_art',16000000))
+              nes_names.update(f['name'][len(nes_prefix):] for f in metadata.get('files',[]) if f.get('name','').startswith(nes_prefix) and '/' not in f['name'][len(nes_prefix):])
+          except Exception as e:
+              print('NES metadata:',type(e).__name__)
+              try:
+                  parser=NESLinks()
+                  parser.feed(nes_read(nes_base,4000000).decode('utf-8',errors='replace'))
+                  nes_names.update(parser.names)
+              except Exception as e: print('NES listing:',type(e).__name__)
+          nes_index={}
+          for name in sorted(nes_names):
+              m=re.fullmatch(r'(.+) \(USA\)\.png',name,re.I)
+              if not m: continue
+              title=m[1]
+              aliases={nes_norm(title)}
+              article=re.match(r'(.+), (The|A|An)(.*)
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
+,title,re.I)
+              if article: aliases.add(nes_norm(article[2]+' '+article[1]+article[3]))
+              for alias in aliases: nes_index.setdefault(alias,set()).add(name)
+          nes_dir=pathlib.Path('site/covers/nes-archive')
+          nes_dir.mkdir(parents=True,exist_ok=True)
+          nes_games=[g for g in clean if g['p'].strip().casefold() in ('nes','nintendo entertainment system')]
+          def get_nes(g):
+              key=g['p']+'|'+g['t']
+              names=nes_index.get(nes_norm(g['t']),set())
+              if len(names)!=1: return key,{'status':'no_unique_match'}
+              name=next(iter(names))
+              url=nes_base+urllib.parse.quote(name,safe='')
+              try:
+                  raw=nes_read(url,10000000)
+                  if not raw.startswith(bytes.fromhex('89504e470d0a1a0a')) or len(raw)<33: raise ValueError('not PNG')
+                  w,h=struct.unpack('>II',raw[16:24])
+                  if not (w>=100 and h>=100 and .35<w/h<1.5): raise ValueError('dimensions')
+                  local=hashlib.sha256(raw).hexdigest()[:24]+'.png'
+                  (nes_dir/local).write_bytes(raw)
+                  return key,{'status':'ok','file':'covers/nes-archive/'+local,'source':url,'width':w,'height':h}
+              except Exception as e:
+                  return key,{'status':'download_failed','source':url,'error':type(e).__name__}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              nes_report=dict(pool.map(get_nes,nes_games))
+          nes_map={k:v['file'] for k,v in nes_report.items() if v['status']=='ok'}
+          (nes_dir/'report.json').write_text(json.dumps(nes_report,ensure_ascii=False,indent=2),encoding='utf-8')
+          print('NES archive covers:',len(nes_map),'/',len(nes_games))
+          nes_js='const NES_ARCHIVE_FRONTS='+json.dumps(nes_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          nes_js+='function applyNESArchiveFront(face,g){if(g.key!=="nes"||OVR[ovrKey(g)])return;const file=NES_ARCHIVE_FRONTS[ovrKey(g)];if(!file)return;face.replaceChildren();Object.assign(face.style,{backgroundColor:"#111",backgroundImage:"url("+file+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});}\n'
+          assert s.count('function loadCover(faceEl,game,spec){')==1
+          s=s.replace('function loadCover(faceEl,game,spec){',nes_js+'function loadCover(faceEl,game,spec){',1)
+          assert s.count('  addPS5FrontHeader(cover,game,spec);')==1
+          assert s.count('  addPS5FrontHeader(front,g,s);')==1
+          s=s.replace('  addPS5FrontHeader(cover,game,spec);','  applyNESArchiveFront(cover,game);\n  addPS5FrontHeader(cover,game,spec);',1)
+          s=s.replace('  addPS5FrontHeader(front,g,s);','  applyNESArchiveFront(front,g);\n  addPS5FrontHeader(front,g,s);',1)
+          s=s.replace('function hasCov(g){','function hasCov(g){if(g.key==="nes"&&NES_ARCHIVE_FRONTS[ovrKey(g)])return true;',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
