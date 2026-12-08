@@ -23,6 +23,34 @@ jobs:
           path: .cover-cache
           key: original-covers-v1-${{ github.run_id }}
           restore-keys: original-covers-v1-
+      - name: Validar credenciais ScreenScraper
+        env:
+          SS_DEVID: ${{ secrets.SS_DEVID }}
+          SS_DEVPASSWORD: ${{ secrets.SS_DEVPASSWORD }}
+          SS_USER: ${{ secrets.SS_USER }}
+          SS_PASSWORD: ${{ secrets.SS_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error
+          auth={'devid':os.getenv('SS_DEVID',''),'devpassword':os.getenv('SS_DEVPASSWORD',''),'softname':'Estante3D','output':'json'}
+          def check(endpoint, extra):
+              try:
+                  url='https://api.screenscraper.fr/api2/'+endpoint+'?'+urllib.parse.urlencode({**auth,**extra})
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Estante3D'}),timeout=25) as response:
+                      data=json.loads(response.read(2000000))
+                  return 'OK' if isinstance(data.get('response'),dict) and data['response'] else 'unexpected_response'
+              except urllib.error.HTTPError as e:
+                  return 'HTTP_'+str(e.code)
+              except Exception as e:
+                  return type(e).__name__
+          if auth['devid'] and auth['devpassword']:
+              result=check('ssinfraInfos.php',{})
+              print('ScreenScraper preflight developer:',result)
+              if result=='OK' and os.getenv('SS_USER') and os.getenv('SS_PASSWORD'):
+                  print('ScreenScraper preflight member:',check('ssuserInfos.php',{'ssid':os.environ['SS_USER'],'sspassword':os.environ['SS_PASSWORD']}))
+          else:
+              print('ScreenScraper preflight: missing developer secrets')
+          PY
       - name: Preparar site
         env:
           COLLECTION_TOKEN: ${{ secrets.COLLECTION_READ_TOKEN }}
