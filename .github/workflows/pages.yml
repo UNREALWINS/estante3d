@@ -18,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .cover-cache
+          key: original-covers-v1-${{ github.run_id }}
+          restore-keys: original-covers-v1-
       - name: Preparar site
         env:
           COLLECTION_TOKEN: ${{ secrets.COLLECTION_READ_TOKEN }}
@@ -303,6 +308,137 @@ jobs:
           s=s.replace('  addPS5FrontHeader(cover,game,spec);','  applyNESArchiveFront(cover,game);\n  addPS5FrontHeader(cover,game,spec);',1)
           s=s.replace('  addPS5FrontHeader(front,g,s);','  applyNESArchiveFront(front,g);\n  addPS5FrontHeader(front,g,s);',1)
           s=s.replace('function hasCov(g){','function hasCov(g){if(g.key==="nes"&&NES_ARCHIVE_FRONTS[ovrKey(g)])return true;',1)
+          # Full original front scans: explicit NES override, PS2 Archive, PS3 LaunchBox.
+          import shutil, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+          original_dir=pathlib.Path('site/covers/original-fronts')
+          original_dir.mkdir(parents=True,exist_ok=True)
+          cache_dir=pathlib.Path('.cover-cache/v1')
+          cache_dir.mkdir(parents=True,exist_ok=True)
+          def original_norm(t):
+              return ''.join(c for c in unicodedata.normalize('NFKD',t).casefold() if c.isalnum())
+          def original_download(url,limit=12000000):
+              req=urllib.request.Request(url,headers={'User-Agent':'Estante3D personal collection'})
+              with urllib.request.urlopen(req,timeout=25) as resp:
+                  raw=resp.read(limit+1)
+              if len(raw)>limit: raise ValueError('oversize')
+              return raw
+          def store_original(url):
+              name=hashlib.sha256(url.encode()).hexdigest()[:32]
+              for ext in ('.jpg','.png'):
+                  cached=cache_dir/(name+ext)
+                  if cached.is_file():
+                      shutil.copyfile(cached,original_dir/cached.name)
+                      return 'covers/original-fronts/'+cached.name
+              raw=original_download(url)
+              if raw.startswith(bytes.fromhex('89504e470d0a1a0a')): ext='.png'
+              elif raw.startswith(bytes.fromhex('ffd8ff')): ext='.jpg'
+              else: raise ValueError('not image')
+              if len(raw)<3000: raise ValueError('small image')
+              cached=cache_dir/(name+ext)
+              cached.write_bytes(raw)
+              shutil.copyfile(cached,original_dir/cached.name)
+              return 'covers/original-fronts/'+cached.name
+          def index_title(index,title,value):
+              aliases={original_norm(title)}
+              m=re.match(r'(.+), (The|A|An)(.*)$',title,re.I)
+              if m: aliases.add(original_norm(m[2]+' '+m[1]+m[3]))
+              for alias in aliases:
+                  if alias: index.setdefault(alias,set()).add(value)
+          ps2_item='kirklands-manual-labor-sony-playstation-2-usa-frontend-covers'
+          ps2_base='https://archive.org/download/'+ps2_item+'/'
+          ps2_index={}
+          try:
+              metadata=json.loads(original_download('https://archive.org/metadata/'+ps2_item,32000000))
+              for entry in metadata.get('files',[]):
+                  name=entry.get('name','')
+                  stem=pathlib.PurePosixPath(name).stem
+                  if not name.lower().endswith(('.jpg','.jpeg','.png')) or stem.lower().endswith('_thumb') or entry.get('source')!='original': continue
+                  index_title(ps2_index,stem,name)
+          except Exception as e:
+              print('PS2 index unavailable:',type(e).__name__)
+          lb_index={}
+          lb_images={}
+          try:
+              lb_file=cache_dir/'launchbox-metadata.zip'
+              if not lb_file.is_file() or time.time()-lb_file.stat().st_mtime>7*86400:
+                  tmp=lb_file.with_suffix('.tmp')
+                  with urllib.request.urlopen(urllib.request.Request('https://gamesdb.launchbox-app.com/Metadata.zip',headers={'User-Agent':'Estante3D personal collection'}),timeout=40) as response, tmp.open('wb') as out:
+                      total=0
+                      while True:
+                          chunk=response.read(1024*1024)
+                          if not chunk: break
+                          total+=len(chunk)
+                          if total>1024*1024*1024: raise ValueError('metadata oversize')
+                          out.write(chunk)
+                  with zipfile.ZipFile(tmp) as z:
+                      if not any(pathlib.PurePosixPath(n).name.lower()=='metadata.xml' for n in z.namelist()): raise ValueError('metadata not found')
+                  tmp.replace(lb_file)
+              with zipfile.ZipFile(lb_file) as z:
+                  entry=next(n for n in z.namelist() if pathlib.PurePosixPath(n).name.lower()=='metadata.xml')
+                  with z.open(entry) as f:
+                      depth=0
+                      for event,el in ET.iterparse(f,events=('start','end')):
+                          if event=='start':
+                              depth+=1
+                              continue
+                          if depth==2:
+                              tag=el.tag.split('}')[-1]
+                              if tag=='Game':
+                                  plat=(el.findtext('Platform') or '').casefold()
+                                  if plat in ('sony playstation 3','playstation 3'):
+                                      gid=el.findtext('DatabaseID')
+                                      title=el.findtext('Name') or el.findtext('Title') or ''
+                                      if gid: index_title(lb_index,title,gid)
+                              elif tag=='GameImage' and el.findtext('Type')=='Box - Front':
+                                  gid=el.findtext('DatabaseID')
+                                  region=(el.findtext('Region') or '').strip()
+                                  filename=el.findtext('FileName') or ''
+                                  if gid and re.fullmatch(r'[A-Za-z0-9_-]+\.(jpg|jpeg|png)',filename,re.I):
+                                      lb_images.setdefault(gid,[]).append((region,filename))
+                              el.clear()
+                          depth-=1
+          except Exception as e:
+              print('LaunchBox metadata unavailable:',type(e).__name__)
+              lb_index={}
+              lb_images={}
+          def original_candidates(g):
+              plat=g['p'].strip().casefold()
+              title=original_norm(g['t'])
+              if plat=='nes' and title=='supermariobrosduckhunt':
+                  return [('manual','https://i.imgur.com/RlZYCvN.png')]
+              if plat=='playstation 2':
+                  names=ps2_index.get(title,set())
+                  if len(names)==1: return [('archive-ps2',ps2_base+urllib.parse.quote(next(iter(names)),safe='/'))]
+              if plat=='playstation 3':
+                  ids=lb_index.get(title,set())
+                  if len(ids)==1:
+                      gid=next(iter(ids))
+                      imgs=lb_images.get(gid,[])
+                      order={'North America':0,'United States':0,'USA':0,'Europe':1,'World':2,'Japan':3}
+                      imgs=sorted((x for x in imgs if x[0] in order),key=lambda x:(order[x[0]],x[1]))
+                      return [('launchbox-ps3','https://gamesdb.launchbox-app.com/games/images/'+urllib.parse.quote(fn)) for _,fn in imgs[:3]]
+              return []
+          def fetch_original(g):
+              key=g['p']+'|'+g['t']
+              for source,url in original_candidates(g):
+                  try: return key,{'status':'ok','file':store_original(url),'provider':source,'source':url}
+                  except Exception: continue
+              return key,{'status':'no_verified_download'}
+          targets=[g for g in clean if g['p'].strip().casefold() in ('playstation 2','playstation 3') or (g['p'].strip().casefold()=='nes' and original_norm(g['t'])=='supermariobrosduckhunt')]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              original_report=dict(pool.map(fetch_original,targets))
+          original_map={k:v['file'] for k,v in original_report.items() if v['status']=='ok'}
+          (original_dir/'report.json').write_text(json.dumps(original_report,ensure_ascii=False,indent=2),encoding='utf-8')
+          print('New original covers:',len(original_map),'/',len(targets))
+          original_js='const VERIFIED_ORIGINAL_FRONTS='+json.dumps(original_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          original_js+='function paintVerifiedFront(face,g){const key=ovrKey(g),file=VERIFIED_ORIGINAL_FRONTS[key];if(!file)return;try{const manual=JSON.parse(localStorage.getItem("shelf.ovr")||"{}");if(manual[key]&&g.key!=="nes")return;}catch(_){}let art=face.querySelector(".art");if(!art){art=document.createElement("div");art.className="art";face.replaceChildren(art);Object.assign(art.style,{position:"absolute",left:"0",right:"0",top:"0",bottom:"0"});}face.style.backgroundImage="none";Object.assign(art.style,{backgroundColor:"#111",backgroundImage:"url("+file+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});}\n'
+          assert s.count('function loadCover(faceEl,game,spec){')==1
+          s=s.replace('function loadCover(faceEl,game,spec){',original_js+'function loadCover(faceEl,game,spec){',1)
+          assert s.count('  addPS5FrontHeader(cover,game,spec);')==1
+          assert s.count('  addPS5FrontHeader(front,g,s);')==1
+          s=s.replace('  addPS5FrontHeader(cover,game,spec);','  paintVerifiedFront(cover,game);\n  addPS5FrontHeader(cover,game,spec);',1)
+          s=s.replace('  addPS5FrontHeader(front,g,s);','  paintVerifiedFront(front,g);\n  addPS5FrontHeader(front,g,s);',1)
+          s=s.replace('function hasCov(g){','function hasCov(g){if(VERIFIED_ORIGINAL_FRONTS[ovrKey(g)])return true;',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
