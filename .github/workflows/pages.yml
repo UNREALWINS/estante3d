@@ -439,6 +439,84 @@ jobs:
           s=s.replace('  addPS5FrontHeader(cover,game,spec);','  paintVerifiedFront(cover,game);\n  addPS5FrontHeader(cover,game,spec);',1)
           s=s.replace('  addPS5FrontHeader(front,g,s);','  paintVerifiedFront(front,g);\n  addPS5FrontHeader(front,g,s);',1)
           s=s.replace('function hasCov(g){','function hasCov(g){if(VERIFIED_ORIGINAL_FRONTS[ovrKey(g)])return true;',1)
+          # Preserve full physical wraps across all platforms. Inspect original image dimensions before any scaling.
+          def scan_dimensions(path):
+              with path.open('rb') as f:
+                  if f.read(8)==bytes.fromhex('89504e470d0a1a0a'):
+                      f.read(8)
+                      return struct.unpack('>II',f.read(8))
+                  f.seek(0)
+                  if f.read(2)!=bytes.fromhex('ffd8'): raise ValueError('unknown image')
+                  while True:
+                      b=f.read(1)
+                      if not b: break
+                      if b!=b'\xff': continue
+                      m=f.read(1)
+                      while m==b'\xff': m=f.read(1)
+                      if not m or m in (b'\xd9',b'\xda'): break
+                      marker=m[0]
+                      if marker==0 or marker==1 or 0xd0<=marker<=0xd8: continue
+                      length=struct.unpack('>H',f.read(2))[0]
+                      if length<2: break
+                      if marker in (0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf):
+                          f.read(1)
+                          h,w=struct.unpack('>HH',f.read(4))
+                          return w,h
+                      f.seek(length-2,1)
+              raise ValueError('dimensions not found')
+          scan_info={}
+          for key,file in {**ps3_map,**nes_map,**original_map}.items():
+              try:
+                  w,h=scan_dimensions(pathlib.Path('site')/file)
+                  if w>0 and h>0: scan_info[key]={'u':file,'w':w,'h':h}
+              except Exception: continue
+          print('Original image dimensions indexed:',len(scan_info))
+          scan_js='const FULL_SCAN_INFO='+json.dumps(scan_info,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          scan_js+=r'''
+          function classifyFullScan(g,w,h){
+            const spec=SPECS[g.key]||SPECS.pc;
+            if(!w||!h)return false;
+            const ratio=w/h,front=spec.w/spec.h,full=(2*spec.w+spec.d)/spec.h;
+            // Several cardboard platforms have both landscape and portrait editions.
+            // Existing explicitly typed wraps always work; avoid guessing from width alone on these systems.
+            if(["snes","sfc","n64","pc","atari"].includes(g.key)&&ratio<1.85)return false;
+            return ratio>=1.12&&ratio/front>=1.65&&Math.abs(ratio/full-1)<=.18;
+          }
+          function detectedWrap(g){
+            const info=FULL_SCAN_INFO[ovrKey(g)];
+            return info&&classifyFullScan(g,info.w,info.h)?{u:info.u,src:"original-scan"}:null;
+          }
+          function renderFullWrap(back,spine,front,g,s,W,H,D){
+            const key=ovrKey(g);
+            const paint=(wrap)=>{
+              for(const face of [back,spine,front]){
+                face.replaceChildren();
+                face.style.backgroundColor=s.body;
+              }
+              applyWrap(back,spine,front,W,H,D,wrap,s);
+              spine.dataset.spineSource="wrap";
+              g._cov=true;
+            };
+            if(OVR[key]){
+              // A custom cover may itself be a complete scan. Detect it without downloading pixels.
+              const im=new Image();
+              im.onload=()=>{if(front.isConnected&&classifyFullScan(g,im.naturalWidth,im.naturalHeight))paint({u:im.src,src:"original-scan"});};
+              im.src=OVR[key];
+              return;
+            }
+            const wrap=wrapFor(g);
+            if(wrap)paint(wrap);
+          }
+          '''
+          assert s.count('function wrapFor(g){ return WRAPS[g.p+"|"+g.t]; }')==1
+          s=s.replace('function wrapFor(g){ return WRAPS[g.p+"|"+g.t]; }',scan_js+'function wrapFor(g){ return detectedWrap(g)||WRAPS[ovrKey(g)]; }',1)
+          assert s.count('  box.append(rear,back,cover,top,bot,spn);')==1
+          assert s.count('  cube.append(back,spL,spR,top,bot,front);')==1
+          s=s.replace('  box.append(rear,back,cover,top,bot,spn);','  renderFullWrap(back,spn,cover,game,spec,W,H,D);\n  box.append(rear,back,cover,top,bot,spn);',1)
+          s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  renderFullWrap(back,spL,front,g,s,W,H,D);\n  cube.append(back,spL,spR,top,bot,front);',1)
+          # Avoid work that would overwrite a complete scan before it is painted.
+          s=s.replace('if(!file)return;try{const manual=', 'if(!file||(!OVR[key]&&wrapFor(g)))return;try{const manual=',1)
+          s=s.replace('if(!["ps4","ps5"].includes(g.key)||face.querySelector(".ps5-front-header"))return;', 'if(!["ps4","ps5"].includes(g.key)||face.querySelector(".ps5-front-header")||(!OVR[ovrKey(g)]&&wrapFor(g)))return;',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
