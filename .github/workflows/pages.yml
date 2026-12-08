@@ -778,6 +778,40 @@ jobs:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
           s=s.replace('function hasCov(g){','function hasCov(g){if(SS_ATARI[ovrKey(g)]?.front)return true;',1)
+          # Atari: use the actual spine aspect ratio to set the physical thickness of each box.
+          import statistics
+          ss_spine_ratios={}
+          for key,files in ss_map.items():
+              if not files.get('spine'): continue
+              try:
+                  width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
+                  ratio=width/height
+                  if .035<=ratio<=.35: ss_spine_ratios[key]=round(ratio,7)
+              except Exception: pass
+          ss_median_ratio=statistics.median(ss_spine_ratios.values()) if ss_spine_ratios else None
+          print('Atari spine thickness:',len(ss_spine_ratios),'measured; median width/height:',ss_median_ratio)
+          atari_geometry_js='const ATARI_SPINE_RATIOS='+json.dumps(ss_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          atari_geometry_js+='const ATARI_MEDIAN_RATIO='+json.dumps(ss_median_ratio)+';\n'
+          atari_geometry_js+=r'''
+          function physicalCaseSpec(g){
+            const base=SPECS[g.key]||SPECS.pc;
+            if(g.key!=="atari")return base;
+            const key=ovrKey(g),art=SS_ATARI[key];
+            const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
+            const ratio=(usesScan?ATARI_SPINE_RATIOS[key]:null)||ATARI_MEDIAN_RATIO;
+            return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
+          }
+          '''
+          assert s.count('function buildLayout(){')==1
+          s=s.replace('function buildLayout(){',atari_geometry_js+'\nfunction buildLayout(){',1)
+          for old,new in [
+              ('const sp=SPECS[g.key]||SPECS.pc;', 'const sp=physicalCaseSpec(g);'),
+              ('const s=SPECS[view[idx].key]||SPECS.pc;', 'const s=physicalCaseSpec(view[idx]);'),
+              ('const g=view[idx], s=SPECS[g.key]||SPECS.pc;', 'const g=view[idx], s=physicalCaseSpec(g);'),
+              ('buildCube(g,SPECS[g.key]||SPECS.pc,', 'buildCube(g,physicalCaseSpec(g),')
+          ]:
+              assert s.count(old)==1, 'Atari geometry anchor: '+old
+              s=s.replace(old,new,1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
