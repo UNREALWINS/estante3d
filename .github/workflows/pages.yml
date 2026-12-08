@@ -486,6 +486,29 @@ jobs:
             const info=FULL_SCAN_INFO[ovrKey(g)];
             return info&&classifyFullScan(g,info.w,info.h)?{u:info.u,src:"original-scan"}:null;
           }
+          function insetPS2Artwork(face,g,s,H){
+            if(g.key!=="ps2")return;
+            let art=face.querySelector(".art");
+            const bg=face.style.backgroundImage;
+            if(bg&&bg!=="none"){
+              // Move the existing image (including atlas cells and wrap slices) to an inset layer.
+              art=document.createElement("div");
+              art.className="art";
+              const size=face.style.backgroundSize;
+              const px=size.match(/^([0-9.]+)px\s+([0-9.]+)px$/);
+              Object.assign(art.style,{
+                backgroundImage:bg,
+                backgroundSize:px?px[1]+"px "+(H*.96)+"px":size,
+                backgroundPosition:face.style.backgroundPosition,
+                backgroundRepeat:face.style.backgroundRepeat||"no-repeat"
+              });
+              face.style.backgroundImage="none";
+              face.replaceChildren(art);
+            }
+            if(!art)return;
+            face.style.backgroundColor=s.body;
+            Object.assign(art.style,{position:"absolute",top:"2%",bottom:"2%",height:"auto",left:art.style.left||"0",right:art.style.right||"0"});
+          }
           function renderFullWrap(back,spine,front,g,s,W,H,D){
             const key=ovrKey(g);
             const paint=(wrap)=>{
@@ -494,10 +517,12 @@ jobs:
                 face.style.backgroundColor=s.body;
               }
               applyWrap(back,spine,front,W,H,D,wrap,s);
+              insetPS2Artwork(front,g,s,H);insetPS2Artwork(back,g,s,H);
               spine.dataset.spineSource="wrap";
               g._cov=true;
             };
             if(OVR[key]){
+              insetPS2Artwork(front,g,s,H);insetPS2Artwork(back,g,s,H);
               // A custom cover may itself be a complete scan. Detect it without downloading pixels.
               const im=new Image();
               im.onload=()=>{if(front.isConnected&&classifyFullScan(g,im.naturalWidth,im.naturalHeight))paint({u:im.src,src:"original-scan"});};
@@ -506,6 +531,7 @@ jobs:
             }
             const wrap=wrapFor(g);
             if(wrap)paint(wrap);
+            else{insetPS2Artwork(front,g,s,H);insetPS2Artwork(back,g,s,H);}
           }
           '''
           assert s.count('function wrapFor(g){ return WRAPS[g.p+"|"+g.t]; }')==1
