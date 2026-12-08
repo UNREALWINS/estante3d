@@ -797,15 +797,31 @@ jobs:
                   if .035<=ratio<=.35: ss_spine_ratios[key]=round(ratio,7)
               except Exception: pass
           ss_median_ratio=statistics.median(ss_spine_ratios.values()) if ss_spine_ratios else None
+          # PS1 jewel cases vary by edition; infer physical width only from a measured side.
+          ps1_spine_ratios={}
+          for key,files in ss_map.items():
+              if ss_targets[key]['p'].strip().casefold()!='playstation' or not files.get('spine'): continue
+              try:
+                  width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
+                  ratio=width/height
+                  # Reject implausible or misidentified images rather than guessing the case width.
+                  if .035<=ratio<=.40: ps1_spine_ratios[key]=round(ratio,7)
+              except Exception: pass
+          print('PS1 spine thickness:',len(ps1_spine_ratios),'measured; wide cases:',[ss_targets[k]['t'] for k,v in ps1_spine_ratios.items() if v>=.14])
           print('Atari spine thickness:',len(ss_spine_ratios),'measured; median width/height:',ss_median_ratio)
           atari_geometry_js='const ATARI_SPINE_RATIOS='+json.dumps(ss_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           atari_geometry_js+='const ATARI_MEDIAN_RATIO='+json.dumps(ss_median_ratio)+';\n'
+          atari_geometry_js+='const PS1_SPINE_RATIOS='+json.dumps(ps1_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           atari_geometry_js+=r'''
           function physicalCaseSpec(g){
             const base=SPECS[g.key]||SPECS.pc;
-            if(g.key!=="atari")return base;
+            if(!["atari","ps1"].includes(g.key))return base;
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
+            if(g.key==="ps1"){
+              const ratio=usesScan?PS1_SPINE_RATIOS[key]:null;
+              return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
+            }
             const ratio=(usesScan?ATARI_SPINE_RATIOS[key]:null)||ATARI_MEDIAN_RATIO;
             return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
           }
