@@ -156,66 +156,61 @@ jobs:
           s = s.replace('  box.append(rear,back,cover,top,bot,spn);','  addPS5FrontHeader(cover,game,spec);\n  box.append(rear,back,cover,top,bot,spn);',1)
           assert s.count('  cube.append(back,spL,spR,top,bot,front);') == 1
           s = s.replace('  cube.append(back,spL,spR,top,bot,front);','  addPS5FrontHeader(front,g,s);\n  cube.append(back,spL,spR,top,bot,front);',1)
-          # Re-scrape intact PS3 front artwork; preserve original wraps and manual overrides.
-          import unicodedata, hashlib
+          # GameTDB: complete physical PS3 front scans, exact title matching.
+          import unicodedata, hashlib, struct
           def ps3_norm(t):
-              t = unicodedata.normalize('NFKD',t).casefold()
-              return ''.join(c for c in t if c.isalnum() and not unicodedata.combining(c))
-          ps3_dir = pathlib.Path('site/covers/ps3-full')
+              return ''.join(c for c in unicodedata.normalize('NFKD',t).casefold() if c.isalnum() and not unicodedata.combining(c))
+          def fetch_art(url, limit):
+              req=urllib.request.Request(url,headers={'User-Agent':'Estante3D (personal collection)'})
+              with urllib.request.urlopen(req,timeout=12) as res:
+                  raw=res.read(limit+1)
+              if len(raw)>limit: raise ValueError('oversize')
+              return raw
+          ps3_dir=pathlib.Path('site/covers/ps3-full')
           ps3_dir.mkdir(parents=True,exist_ok=True)
-          ps3_map = {}
+          games={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ('playstation 3','ps3','sony playstation 3')}
+          candidates={}
           try:
-              api = 'https://api.github.com/repos/libretro-thumbnails/Sony_-_PlayStation_3/contents/Named_Boxarts?ref=master'
-              with urllib.request.urlopen(urllib.request.Request(api,headers={'User-Agent':'Estante3D'}),timeout=30) as res:
-                  entries = json.load(res)
-              candidates = {}
-              for e in entries:
-                  name = e.get('name','')
-                  if not name.lower().endswith('.png'): continue
-                  stem = name[:-4]
-                  match = re.search(r'\s+\((USA|Europe|World|Japan|Brazil|Asia)\)
-          PY
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Publicar
-        id: deployment
-        uses: actions/deploy-pages@v4
-,stem)
-                  region = match.group(1) if match else ''
-                  title = stem[:match.start()] if match else stem
-                  candidates.setdefault(ps3_norm(title),[]).append((region,e.get('download_url','')))
-              def get_ps3(g):
-                  options = candidates.get(ps3_norm(g['t']),[])
-                  if not options: return None
-                  region_order = ['Brazil','USA','World','Europe','Japan','Asia','']
-                  region,url = min(options,key=lambda x:region_order.index(x[0]))
-                  if not url.startswith('https://raw.githubusercontent.com/'): return None
-                  try:
-                      with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Estante3D'}),timeout=25) as res: raw=res.read(8000001)
-                      if len(raw)>8000000 or not raw.startswith(bytes.fromhex('89504e470d0a1a0a')): return None
-                      name = hashlib.sha256(raw).hexdigest()[:24]+'.png'
-                      (ps3_dir/name).write_bytes(raw)
-                      return g['p']+'|'+g['t'],'covers/ps3-full/'+name
-                  except Exception: return None
-              ps3_games=[g for g in clean if g['p'].strip().casefold() in ('playstation 3','ps3','sony playstation 3')]
-              with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-                  ps3_map=dict(x for x in pool.map(get_ps3,ps3_games) if x)
-              print('PS3 intact fronts:',len(ps3_map),'/',len(ps3_games))
-          except Exception as e: print('PS3 source unavailable:',type(e).__name__)
-          ps3_front_code = "const PS3_FULL_FRONTS=__PS3_MAP__;\nfunction applyPS3FullFront(face,g,s){\n if(g.key!==\"ps3\")return;\n const key=ovrKey(g),url=PS3_FULL_FRONTS[key];\n if(!url||wrapFor(g)||OVR[key])return;\n const art=face.querySelector(\".art\");\n if(!art)return;\n art.style.backgroundImage='url(\"'+url+'\")';\n art.style.backgroundSize=\"contain\";\n art.style.backgroundPosition=\"center\";\n art.style.backgroundRepeat=\"no-repeat\";\n art.style.backgroundColor=\"#111\";\n}\n"
-          s = s.replace('function loadCover(faceEl,game,spec){',ps3_front_code.replace('__PS3_MAP__',json.dumps(ps3_map))+'\nfunction loadCover(faceEl,game,spec){',1)
-          s = s.replace('  addPS5FrontHeader(cover,game,spec);','  applyPS3FullFront(cover,game,spec);\n  addPS5FrontHeader(cover,game,spec);',1)
-          s = s.replace('  addPS5FrontHeader(front,g,s);','  applyPS3FullFront(front,g,s);\n  addPS5FrontHeader(front,g,s);',1)
-          # PS3 existing standalone images: no cover cropping, no new header.
-          s = s.replace('el.style.backgroundSize="cover";', 'el.style.backgroundSize=/^(PlayStation 3|PS3)\\|/i.test(key)?"contain":"cover";',1)
+              raw=fetch_art('https://www.gametdb.com/ps3tdb.txt?LANG=EN',12000000)
+              for line in raw.decode('utf-8-sig',errors='replace').splitlines():
+                  m=re.match(r'^([A-Z]{4}[0-9]{5})\s*=\s*(.+)',line)
+                  if not m: continue
+                  serial,title=m.groups()
+                  if serial.startswith(('BL','BC')):
+                      candidates.setdefault(ps3_norm(title),[]).append(serial)
+          except Exception as e: print('GameTDB index unavailable:',type(e).__name__)
+          def get_ps3(item):
+              key,g=item
+              ids=candidates.get(ps3_norm(g['t']),[])
+              ids=sorted(set(ids),key=lambda x: (0 if x[2:4]=='US' else 1 if x[2:4]=='ES' else 2, x))
+              best=None
+              for serial in ids[:3]:
+                  for kind in ('coverHQ','coverM','cover'):
+                      url='https://art.gametdb.com/ps3/'+kind+'/EN/'+serial+'.png'
+                      try:
+                          raw=fetch_art(url,8000000)
+                          if not raw.startswith(bytes.fromhex('89504e470d0a1a0a')): continue
+                          w,h=struct.unpack('>II',raw[16:24])
+                          if not (w>=250 and h>=300 and .60<w/h<1): continue
+                          if best is None or h>best[0]: best=(h,raw,serial,url,w)
+                          if h>=800: break
+                      except Exception: continue
+                  if best and best[0]>=800: break
+              if not best: return key,None
+              h,raw,serial,url,w=best
+              name=hashlib.sha256(raw).hexdigest()[:24]+'.png'
+              (ps3_dir/name).write_bytes(raw)
+              return key,{'file':'covers/ps3-full/'+name,'serial':serial,'width':w,'height':h,'source':url}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              report=dict(pool.map(get_ps3,games.items()))
+          ps3_map={k:v['file'] for k,v in report.items() if v}
+          (ps3_dir/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+          print('PS3 new covers:',len(ps3_map),'/',len(games))
+          ps3_code='const PS3_NEW_FRONTS='+json.dumps(ps3_map)+';\nfunction applyPS3FullFront(face,g,s){if(g.key!=="ps3"||OVR[ovrKey(g)])return;const url=PS3_NEW_FRONTS[ovrKey(g)];if(!url)return;let art=face.querySelector(".art");if(!art){face.style.backgroundImage="none";for(const c of Array.from(face.children))c.remove();art=document.createElement("div");art.className="art";Object.assign(art.style,{top:"0",bottom:"0",left:"0",right:"0"});face.appendChild(art);}Object.assign(art.style,{backgroundImage:"url("+url+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundColor:"#111"});}\n'
+          s=s.replace('function loadCover(faceEl,game,spec){',ps3_code+'function loadCover(faceEl,game,spec){',1)
+          s=s.replace('  addPS5FrontHeader(cover,game,spec);','  applyPS3FullFront(cover,game,spec);\n  addPS5FrontHeader(cover,game,spec);',1)
+          s=s.replace('  addPS5FrontHeader(front,g,s);','  applyPS3FullFront(front,g,s);\n  addPS5FrontHeader(front,g,s);',1)
+          s=s.replace('el.style.backgroundSize="cover";','el.style.backgroundSize=/^(PlayStation 3|PS3)\\|/i.test(key)?"contain":"cover";',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
