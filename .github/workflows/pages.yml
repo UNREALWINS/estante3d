@@ -793,7 +793,7 @@ jobs:
           # N64 dimensions are approximate original-box references, not protector outer dimensions.
           n64_shapes={}
           for key,g in ss_targets.items():
-              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom','super famicom','snes','saturn','dreamcast','neo geo cd'): continue
+              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom','super famicom','snes','saturn','dreamcast','neo geo cd','genesis / mega drive','sega master system','sega cd','sega 32x'): continue
               entry=ss_report.get(key,{})
               meta={'region':entry.get('region') or ''}
               for face in ('front','back','spine'):
@@ -852,6 +852,28 @@ jobs:
             const depth=d>=6&&d<=65?Math.round(d*10)/10:standard;
             return {...base,w,h,d:depth,jewel:!tall||!pal,body:tall&&pal?"#161616":g.key==="dc"&&pal?"#174d97":base.body};
           }
+          function segaCaseBox(g,base){
+            const key=ovrKey(g),meta={...(N64_SHAPES[key]||{}),...(FACE_OVR[key]?.n64meta||{})};
+            const region=String(meta.region||"").toLowerCase(),title=g.t||"";
+            const ratio=Number(meta.front||meta.back)||0;
+            const jp=region==="jp",pal=/^(eu|eur|pal|fr|de|es|it|uk|au)$/.test(region);
+            const cd=g.key==="segacd";
+            const tall=cd&&(ratio?ratio<.88:!jp);
+            // Material inferred from platform and known title variants; explicit edition wins.
+            const cardboard=/cardboard|paper box|papel[aã]o/i.test(title)||(!/clamshell|plastic case/i.test(title)&&(g.key==="s32x"||g.key==="md"&&/sonic\s*&\s*knuckles|ultimate mortal kombat 3/i.test(title)));
+            let w=cd?(tall?145:142):cardboard?129:135;
+            let h=cd?(tall?215:125):cardboard?177:190;
+            const standard=cd?(tall?22:10):cardboard?26:28;
+            if(!cd&&ratio>=.5&&ratio<=1.8){
+              const long=Math.max(w,h);
+              w=ratio>=1?long:Math.round(long*ratio*10)/10;
+              h=ratio>=1?Math.round(long/ratio*10)/10:long;
+            }
+            const raw=meta.spine,side=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
+            const depth=side*h;
+            const d=depth>=6&&depth<=65?Math.round(depth*10)/10:standard;
+            return {...base,w,h,d,jewel:cd,material:cd?"jewel":cardboard?"cardboard":"plastic",body:cardboard?"#292725":"#111111"};
+          }
           function paintNintendoArt(face,url,g,side,s){
             face.replaceChildren();
             face.style.backgroundImage="none";face.style.backgroundColor=s.body;
@@ -881,7 +903,7 @@ jobs:
             function paint(face,url){
               if(!url)return;
               face.replaceChildren();
-              if(["fc","n64","sfc","snes","saturn","dc","ngcd"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
+              if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(g.key==="ps2"){
                 face.style.background=s.body;
                 const art=document.createElement("div");
@@ -973,6 +995,7 @@ jobs:
             if(g.key==="ngaes")return base;
             if(["n64","fc","sfc","snes"].includes(g.key))return nintendoCartonBox(g,base);
             if(["saturn","dc","ngcd"].includes(g.key))return opticalCaseBox(g,base);
+            if(["md","sms","segacd","s32x"].includes(g.key))return segaCaseBox(g,base);
             if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
@@ -1056,15 +1079,16 @@ jobs:
             const m=FACE_OVR[ovrKey(g)]||{};
             for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
               if(!url)continue;
-              if(["fc","n64","sfc","snes","saturn","dc","ngcd"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
+              if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
           function finishCaseFaces(front,back,g){
-            if(["fc","n64","sfc","snes","saturn","dc","ngcd"].includes(g.key)&&!front.querySelector("img")){
+            if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)&&!front.querySelector("img")){
               const key=ovrKey(g),url=OVR[key];
               if(url&&!wrapFor(g))paintNintendoArt(front,url,g,"front",physicalCaseSpec(g));
             }
+            if(physicalCaseSpec(g).material==="plastic"){front.classList.add("jewel-glass-face");back.classList.add("jewel-glass-face","jewel-glass-back");}
             if(JEWEL_CASE_PLATFORMS.has(g.key)&&physicalCaseSpec(g).jewel!==false&&(!/longbox/i.test(g.t||"")||g.key==="saturn")){
               front.classList.add("jewel-glass-face");
               back.classList.add("jewel-glass-face","jewel-glass-back");
@@ -1162,7 +1186,7 @@ jobs:
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
           async function liveAspect(blob){
@@ -1170,7 +1194,7 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1229,10 +1253,10 @@ jobs:
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
-                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD)\|/.test(key))meta[face]=await liveAspect(b);
+                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
