@@ -82,7 +82,7 @@ jobs:
                   if not set(fields.values()).issubset(rows.fieldnames): raise ValueError('Cabecalho invalido')
                   old = [{k:row[v] for k,v in fields.items()} for row in rows if row['Título'] and row['Plataforma']]
               if not old: raise ValueError('Colecao vazia')
-          clean = [{k:g.get(k,'') for k in ('t','p','g','y','pub','dev')} for g in old]
+          clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev')},'added_order':i} for i,g in enumerate(old)]
           data = json.dumps(clean, ensure_ascii=False).replace('<',chr(92)+'u003c').replace(chr(8232),chr(92)+'u2028').replace(chr(8233),chr(92)+'u2029')
           s = s[:start]+data+s[start+length:]
           a = s.index('let drag=false,lx=0,ly=0,moved=0,pid=null;')
@@ -589,7 +589,7 @@ jobs:
           s=s.replace('if(!file)return;try{const manual=', 'if(!file||(!OVR[key]&&wrapFor(g)))return;try{const manual=',1)
           s=s.replace('if(!["ps4","ps5"].includes(g.key)||face.querySelector(".ps5-front-header"))return;', 'if(!["ps4","ps5"].includes(g.key)||face.querySelector(".ps5-front-header")||(!OVR[ovrKey(g)]&&wrapFor(g)))return;',1)
           # Experimental WebGL PS2 case; only games with a full wrap use it.
-          ps2_webgl = "\n/* PS2 WebGL pilot: original rounded DVD case, preserving the current CSS fallback. */\nlet ps2ThreePromise;\nfunction ps2Three(){\n  return ps2ThreePromise||(ps2ThreePromise=import(\"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js\").catch(e=>{ps2ThreePromise=null;throw e;}));\n}\nasync function mountPS2Case(cube,g,s,host){\n  if(g.key!==\"ps2\")return;\n  const key=ovrKey(g);\n  const media=SS_MEDIA[key];\n  const separate=!OVR[key]&&media?.front&&media?.spine&&media?.back?media:null;\n  let wrap=OVR[key]?{u:OVR[key],src:\"original-scan\"}:wrapFor(g);\n  if(!separate&&(!wrap||!wrap.u))return;\n  let renderer,scene,group,observer,canvas,disposed=false;\n  const textures=[],geometries=[],materials=[];\n  const previousPosition=host.style.position;\n  const cleanup=()=>{\n    if(disposed)return;disposed=true;\n    observer?.disconnect();\n    for(const t of textures)t.dispose();\n    for(const m of materials)m.dispose();\n    for(const geo of geometries)geo.dispose();\n    if(renderer){renderer.dispose();renderer.forceContextLoss();}\n    canvas?.remove();\n    cube.style.visibility=\"\";\n    if(host.style.position===\"relative\")host.style.position=previousPosition;\n    delete cube._caseRender;delete cube._caseDispose;\n  };\n  try{\n    const T=await ps2Three();\n    if(!cube.isConnected||detailCube!==cube)return;\n    const loadImage=url=>new Promise((resolve,reject)=>{\n      const im=new Image();im.crossOrigin=\"anonymous\";im.onload=()=>resolve(im);im.onerror=reject;im.src=url;\n    });\n    const images=separate?await Promise.all([separate.front,separate.back,separate.spine].map(loadImage)):null;\n    const image=separate?null:await loadImage(wrap.u);\n    if(!cube.isConnected||detailCube!==cube)return;\n    if(OVR[key]&&!classifyFullScan(g,image.naturalWidth,image.naturalHeight))return;\n    const fractions=separate?[0.45,0.55]:wrapFrac(wrap.src,s);\n    if(!fractions||fractions[0]<=0||fractions[1]>=1||fractions[0]>=fractions[1])return;\n    renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:\"low-power\"});\n    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));\n    renderer.setClearColor(0x000000,0);\n    renderer.outputColorSpace=T.SRGBColorSpace;\n    renderer.toneMapping=T.NoToneMapping;\n    scene=new T.Scene();group=new T.Group();scene.add(group);\n    scene.add(new T.HemisphereLight(0xf4f7ff,0x4b4b4b,2.1));\n    const keylight=new T.DirectionalLight(0xffffff,2.4);keylight.position.set(3,5,4);scene.add(keylight);\n    const rim=new T.DirectionalLight(0xbed6ff,1.4);rim.position.set(-4,2,-3);scene.add(rim);\n    const W=s.w/100,H=s.h/100,D=s.d/100,r=.035,b=.008;\n    function rounded(w,h,r){\n      const x=-w/2,y=-h/2,sh=new T.Shape();\n      sh.moveTo(x+r,y);sh.lineTo(x+w-r,y);sh.quadraticCurveTo(x+w,y,x+w,y+r);\n      sh.lineTo(x+w,y+h-r);sh.quadraticCurveTo(x+w,y+h,x+w-r,y+h);\n      sh.lineTo(x+r,y+h);sh.quadraticCurveTo(x,y+h,x,y+h-r);\n      sh.lineTo(x,y+r);sh.quadraticCurveTo(x,y,x+r,y);return sh;\n    }\n    function add(geo,mat,x=0,y=0,z=0,ry=0){\n      geometries.push(geo);if(!materials.includes(mat))materials.push(mat);\n      const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);mesh.rotation.y=ry;group.add(mesh);return mesh;\n    }\n    const plastic=new T.MeshPhysicalMaterial({color:0x141519,roughness:.37,metalness:0,clearcoat:.45,clearcoatRoughness:.24});\n    const seam=new T.MeshStandardMaterial({color:0x08090a,roughness:.65});\n    const body=new T.ExtrudeGeometry(rounded(W-2*b,H-2*b,r),{depth:D-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:8,steps:1});\n    body.translate(0,0,-(D-2*b)/2);add(body,plastic);\n    const trim=new T.BoxGeometry(.006,H-.09,.009);\n    add(trim,seam,W/2-.004,0,0);\n    for(const y of [-H*.34,H*.34]){\n      add(new T.BoxGeometry(.017,.10,.018),plastic,W/2-.008,y,0);\n    }\n    function texture(a,b,source=image){\n      const x=Math.round(a*source.naturalWidth),end=Math.round(b*source.naturalWidth);\n      const sw=Math.max(1,end-x),sh=source.naturalHeight,scale=Math.min(1,1200/Math.max(sw,sh));\n      const c=document.createElement(\"canvas\");c.width=Math.max(1,Math.round(sw*scale));c.height=Math.max(1,Math.round(sh*scale));\n      c.getContext(\"2d\").drawImage(source,x,0,sw,sh,0,0,c.width,c.height);\n      const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());textures.push(t);\n      return t;\n    }\n    function paper(w,h,a,b,x,z,ry,source=image){\n      const t=texture(a,b,source),mat=new T.MeshPhysicalMaterial({map:t,roughness:.52,metalness:0,clearcoat:.24,clearcoatRoughness:.4});\n      add(new T.PlaneGeometry(w,h),mat,x,0,z,ry);\n    }\n    paper(W-.035,H*.96,separate?0:fractions[1],1,0,D/2+.001,0,separate?images[0]:image);\n    paper(W-.035,H*.96,0,separate?1:fractions[0],0,-D/2-.001,Math.PI,separate?images[1]:image);\n    paper(Math.max(.005,D-.018),H*.96,separate?0:fractions[0],separate?1:fractions[1],-W/2-.001,0,-Math.PI/2,separate?images[2]:image);\n    const camera=new T.OrthographicCamera(-1,1,1,-1,.1,30);\n    camera.position.set(0,.13,5);camera.lookAt(0,0,0);\n    canvas=renderer.domElement;canvas.setAttribute(\"aria-label\",\"Case 3D experimental PS2\");\n    canvas.style.cssText=\"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;\";\n    function render(angle){\n      if(disposed)return;\n      group.rotation.set(-.075,angle*Math.PI/180,0);renderer.render(scene,camera);\n    }\n    function resize(){\n      const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;\n      renderer.setSize(w,h,false);\n      const aspect=w/h,half=Math.max(H*.61,(W+D)*.62/aspect);\n      camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();\n      render(detailAngle);\n    }\n    cube._caseDispose=cleanup;cube._caseRender=render;\n    if(getComputedStyle(host).position===\"static\")host.style.position=\"relative\";\n    host.appendChild(canvas);resize();cube.style.visibility=\"hidden\";\n    canvas.addEventListener(\"webglcontextlost\",e=>{e.preventDefault();cleanup();},{once:true});\n    observer=new ResizeObserver(resize);observer.observe(host);\n  }catch(e){cleanup();console.info(\"PS2 WebGL pilot: CSS fallback\");}\n}\n"
+          ps2_webgl = "\n/* PS2 WebGL pilot: original rounded DVD case, preserving the current CSS fallback. */\nlet ps2ThreePromise;\nfunction ps2Three(){\n  return ps2ThreePromise||(ps2ThreePromise=import(\"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js\").catch(e=>{ps2ThreePromise=null;throw e;}));\n}\nasync function mountPS2Case(cube,g,s,host){\n  if(g.key!==\"ps2\")return;\n  const key=ovrKey(g);\n  const media=SS_MEDIA[key];\n  const separate=!OVR[key]&&media?.front&&media?.spine&&media?.back?media:null;\n  let wrap=OVR[key]?{u:OVR[key],src:\"original-scan\"}:wrapFor(g);\n  if(!separate&&(!wrap||!wrap.u))return;\n  let renderer,scene,group,observer,canvas,disposed=false;\n  const textures=[],geometries=[],materials=[];\n  const previousPosition=host.style.position;\n  const cleanup=()=>{\n    if(disposed)return;disposed=true;\n    observer?.disconnect();\n    for(const t of textures)t.dispose();\n    for(const m of materials)m.dispose();\n    for(const geo of geometries)geo.dispose();\n    if(renderer){renderer.dispose();renderer.forceContextLoss();}\n    canvas?.remove();\n    cube.style.visibility=\"\";\n    if(host.style.position===\"relative\")host.style.position=previousPosition;\n    delete cube._caseRender;delete cube._caseDispose;\n  };\n  try{\n    const T=await ps2Three();\n    if(!cube.isConnected||detailCube!==cube)return;\n    const loadImage=url=>new Promise((resolve,reject)=>{\n      const im=new Image();im.crossOrigin=\"anonymous\";im.onload=()=>resolve(im);im.onerror=reject;im.src=url;\n    });\n    const images=separate?await Promise.all([separate.front,separate.back,separate.spine].map(loadImage)):null;\n    const image=separate?null:await loadImage(wrap.u);\n    if(!cube.isConnected||detailCube!==cube)return;\n    if(OVR[key]&&!classifyFullScan(g,image.naturalWidth,image.naturalHeight))return;\n    const fractions=separate?[0.45,0.55]:wrapFrac(wrap.src,s);\n    if(!fractions||fractions[0]<=0||fractions[1]>=1||fractions[0]>=fractions[1])return;\n    renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:\"low-power\"});\n    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));\n    renderer.setClearColor(0x000000,0);\n    renderer.outputColorSpace=T.SRGBColorSpace;\n    renderer.toneMapping=T.NoToneMapping;\n    scene=new T.Scene();group=new T.Group();scene.add(group);\n    scene.add(new T.HemisphereLight(0xf4f7ff,0x4b4b4b,2.1));\n    const keylight=new T.DirectionalLight(0xffffff,2.4);keylight.position.set(3,5,4);scene.add(keylight);\n    const rim=new T.DirectionalLight(0xbed6ff,1.4);rim.position.set(-4,2,-3);scene.add(rim);\n    const W=s.w/100,H=s.h/100,D=s.d/100,r=.035,b=.008;\n    function rounded(w,h,r){\n      const x=-w/2,y=-h/2,sh=new T.Shape();\n      sh.moveTo(x+r,y);sh.lineTo(x+w-r,y);sh.quadraticCurveTo(x+w,y,x+w,y+r);\n      sh.lineTo(x+w,y+h-r);sh.quadraticCurveTo(x+w,y+h,x+w-r,y+h);\n      sh.lineTo(x+r,y+h);sh.quadraticCurveTo(x,y+h,x,y+h-r);\n      sh.lineTo(x,y+r);sh.quadraticCurveTo(x,y,x+r,y);return sh;\n    }\n    function add(geo,mat,x=0,y=0,z=0,ry=0){\n      geometries.push(geo);if(!materials.includes(mat))materials.push(mat);\n      const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);mesh.rotation.y=ry;group.add(mesh);return mesh;\n    }\n    const plastic=new T.MeshPhysicalMaterial({color:0x141519,roughness:.37,metalness:0,clearcoat:.45,clearcoatRoughness:.24});\n    const seam=new T.MeshStandardMaterial({color:0x08090a,roughness:.65});\n    const body=new T.ExtrudeGeometry(rounded(W-2*b,H-2*b,r),{depth:D-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:8,steps:1});\n    body.translate(0,0,-(D-2*b)/2);add(body,plastic);\n    const trim=new T.BoxGeometry(.006,H-.09,.009);\n    add(trim,seam,W/2-.004,0,0);\n    for(const y of [-H*.34,H*.34]){\n      add(new T.BoxGeometry(.017,.10,.018),plastic,W/2-.008,y,0);\n    }\n    function texture(a,b,source=image){\n      const x=Math.round(a*source.naturalWidth),end=Math.round(b*source.naturalWidth);\n      const sw=Math.max(1,end-x),sh=source.naturalHeight,scale=Math.min(1,1200/Math.max(sw,sh));\n      const c=document.createElement(\"canvas\");c.width=Math.max(1,Math.round(sw*scale));c.height=Math.max(1,Math.round(sh*scale));\n      c.getContext(\"2d\").drawImage(source,x,0,sw,sh,0,0,c.width,c.height);\n      const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());textures.push(t);\n      return t;\n    }\n    function paper(w,h,a,b,x,z,ry,source=image){\n      const t=texture(a,b,source),mat=new T.MeshPhysicalMaterial({map:t,roughness:.52,metalness:0,clearcoat:.24,clearcoatRoughness:.4});\n      add(new T.PlaneGeometry(w,h),mat,x,0,z,ry);\n    }\n    paper(W-.035,H*.96,separate?0:fractions[1],1,0,D/2+.001,0,separate?images[0]:image);\n    paper(W-.035,H*.96,0,separate?1:fractions[0],0,-D/2-.001,Math.PI,separate?images[1]:image);\n    paper(Math.max(.005,D-.018),H*.96,separate?0:fractions[0],separate?1:fractions[1],-W/2-.001,0,-Math.PI/2,separate?images[2]:image);\n    const camera=new T.OrthographicCamera(-1,1,1,-1,.1,30);\n    camera.position.set(0,.13,5);camera.lookAt(0,0,0);\n    canvas=renderer.domElement;canvas.setAttribute(\"aria-label\",\"Case 3D experimental PS2\");\n    canvas.style.cssText=\"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;\";\n    function render(angle){\n      if(disposed)return;\n      group.rotation.set(-.075,angle*Math.PI/180,0);renderer.render(scene,camera);\n    }\n    function resize(){\n      const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;\n      renderer.setSize(w,h,false);\n      const aspect=w/h,half=h/240*H/2;\n      camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();\n      render(detailAngle);\n    }\n    cube._caseDispose=cleanup;cube._caseRender=render;\n    if(getComputedStyle(host).position===\"static\")host.style.position=\"relative\";\n    host.appendChild(canvas);resize();cube.style.visibility=\"hidden\";\n    canvas.addEventListener(\"webglcontextlost\",e=>{e.preventDefault();cleanup();},{once:true});\n    observer=new ResizeObserver(resize);observer.observe(host);\n  }catch(e){cleanup();console.info(\"PS2 WebGL pilot: CSS fallback\");}\n}\n"
           assert s.count('function buildCube(g,s,host){') == 1
           s = s.replace('function buildCube(g,s,host){',ps2_webgl+'\nfunction buildCube(g,s,host){',1)
           assert s.count('host.appendChild(cube); startDetailSpin(cube);') == 1
@@ -609,14 +609,14 @@ jobs:
           ss_dir.mkdir(parents=True,exist_ok=True)
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
-          ss_systems={'atari 2600/vcs':26,'playstation':57,'nes':3,'family computer / famicom':3,'neo geo aes':142,'playstation 2':58}
+          ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
-          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:0 if item[1]['p'].strip().casefold()=='playstation 2' else (1 if item[1]['p'].strip().casefold()=='neo geo aes' else (2 if item[1]['p'].strip().casefold() in ('nes','family computer / famicom') else 3))))
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:item[0]))
           ss_report={}
           ss_stop=False
           ss_last=0
           ss_interval=2.1
-          ss_remaining=900
+          ss_remaining=450
           def ss_request(endpoint,params,limit=16000000):
               global ss_last,ss_stop,ss_remaining
               if ss_stop or ss_remaining<=0: raise RuntimeError('quota_or_stop')
@@ -678,7 +678,7 @@ jobs:
               if memo.is_file():
                   try:
                       cached=json.loads(memo.read_text())
-                      if cached.get('files') and time.time()-memo.stat().st_mtime<14*86400 and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()): return cached
+                      if all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
               data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':g['t']})
@@ -729,8 +729,11 @@ jobs:
                           if name: alternatives.append({'region':alt,'file':name})
                       except RuntimeError: break
                   result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files,'alternatives':alternatives}
-              if not ss_stop and result.get('files'):
+              if not ss_stop and result.get('status') in ('ok','no_media','no_unique_match'):
                   memo.write_text(json.dumps(result),encoding='utf-8')
+              elif memo.is_file():
+                  try: return json.loads(memo.read_text())
+                  except Exception: pass
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
               print('ScreenScraper: developer credentials configured; starting PS2, Neo Geo AES, NES/Famicom, Atari and PS1 scrape.')
@@ -776,7 +779,7 @@ jobs:
               print('ScreenScraper scrape skipped: developer secrets missing.')
           (ss_dir/'report.json').write_text(json.dumps(ss_report,ensure_ascii=False,indent=2),encoding='utf-8')
           ss_map={k:v['files'] for k,v in ss_report.items() if v.get('files')}
-          for platform in ('PlayStation 2','Neo Geo AES','NES','Family Computer / Famicom','Atari 2600/VCS','PlayStation'):
+          for platform in sorted({g['p'] for g in clean}):
               targets=[k for k,g in ss_targets.items() if g['p'].strip().casefold()==platform.casefold()]
               results=[ss_report[k] for k in targets if k in ss_report]
               statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
@@ -789,9 +792,9 @@ jobs:
           ss_js+=r'''
           function paintScreenScraperMedia(back,spine,front,g,s){
             const art=SS_MEDIA[ovrKey(g)];
-            if(!["atari","ps1","ps2","nes","fc","ngaes"].includes(g.key)||!art||OVR[ovrKey(g)])return;
+            if(!art)return;
             const oldWrap=wrapFor(g);
-            if(oldWrap&&!(art.front&&art.spine&&art.back))return;
+            if(oldWrap&&!OVR[ovrKey(g)]&&!(art.front&&art.spine&&art.back))return;
             function paint(face,url){
               if(!url)return;
               face.replaceChildren();
@@ -803,7 +806,7 @@ jobs:
                 face.appendChild(art);
               }else Object.assign(face.style,{backgroundColor:s.body,backgroundImage:"url("+url+")",backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});
             }
-            paint(front,art.front);paint(back,art.back);paint(spine,art.spine);
+            if(!OVR[ovrKey(g)])paint(front,art.front);paint(back,art.back);paint(spine,art.spine);
             if(art.spine)spine.dataset.spineSource="scan";
             if(art.front)g._cov=true;
           }
@@ -860,7 +863,7 @@ jobs:
           ss_adaptive_ratios={}
           for key,files in ss_map.items():
               platform=ss_targets[key]['p'].strip().casefold()
-              if platform not in ss_geometry_platforms or not files.get('spine'): continue
+              if not files.get('spine'): continue
               try:
                   width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
                   ratio=width/height
@@ -875,12 +878,12 @@ jobs:
             const original=SPECS[g.key]||SPECS.pc;
             const profile=SS_CASE_PROFILES[g.key];
             const base=profile?{...original,...profile}:original;
-            if(!profile&&!["atari","ps1","nes","fc"].includes(g.key))return base;
+            // All scanned platforms use their measured spine ratio.
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             // AES fixed-depth comparison test; keep other platforms adaptive.
             if(g.key==="ngaes")return base;
-            if(profile){
+            if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
             }
@@ -1013,32 +1016,9 @@ jobs:
           document.getElementById("dOvrSave").insertAdjacentElement("afterend",coverSearchButton);
           const coverSearchPanel=document.createElement("section");
           coverSearchPanel.id="coverSearchPanel";
-          coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Resultados ScreenScraper sincronizados pelo GitHub. Escolha uma edição ou importe uma foto. Alterações manuais ficam neste navegador.</small>';
+          coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Resultados ScreenScraper sincronizados pelo GitHub. Escolha uma edição. Alterações manuais ficam neste navegador.</small>';
           document.getElementById("dOvrSave").closest(".ovr").insertAdjacentElement("afterend",coverSearchPanel);
           const coverQuery=document.getElementById("coverSearchQuery");
-          const galleryButton=document.createElement("button");galleryButton.type="button";galleryButton.className="ui";galleryButton.textContent="Enviar capa da galeria";
-          const galleryInput=document.createElement("input");galleryInput.type="file";galleryInput.accept="image/*";galleryInput.hidden=true;
-          const galleryStatus=document.createElement("small");galleryStatus.setAttribute("role","status");
-          coverSearchPanel.prepend(galleryButton,galleryInput,galleryStatus);
-          let galleryKey=null;
-          galleryButton.addEventListener("click",()=>{if(selected==null)return;galleryKey=ovrKey(view[selected]);galleryInput.value="";galleryInput.click();});
-          galleryInput.addEventListener("change",async()=>{
-            const file=galleryInput.files?.[0],key=galleryKey;if(!file)return;
-            if(!file.type.startsWith("image/")||file.size>25*1024*1024){galleryStatus.textContent="Selecione uma imagem de até 25 MB.";return;}
-            const url=URL.createObjectURL(file);
-            try{
-              const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
-              const scale=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));
-              const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
-              const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
-              const data=canvas.toDataURL("image/jpeg",.85);
-              if(selected==null||ovrKey(view[selected])!==key)return;
-              const proposed={...OVR,[key]:data};
-              try{localStorage.setItem("shelf.ovr",JSON.stringify(proposed));}catch(_){galleryStatus.textContent="Armazenamento do navegador cheio; a capa anterior foi preservada.";return;}
-              OVR[key]=data;const idx=selected;render(true);select(idx);
-              galleryStatus.textContent="Capa salva neste navegador.";
-            }catch(_){galleryStatus.textContent="Não foi possível abrir a imagem. Tente JPEG ou PNG.";}finally{URL.revokeObjectURL(url);}
-          });
           const liveBox=document.createElement("section");
           liveBox.style.cssText="display:flex;flex-direction:column;gap:6px;min-width:0";
           liveBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="ssAccess" class="ui" type="password" placeholder="Código de acesso (SEARCH_TOKEN)" autocomplete="off" aria-label="Código de acesso ScreenScraper"><select id="ssPlatform" class="ui" aria-label="Plataforma ScreenScraper"><option value="3">NES / Famicom</option><option value="26">Atari 2600</option><option value="57">PS1</option><option value="58">PS2</option><option value="142">Neo Geo AES</option><option value="9">Game Boy</option><option value="10">Game Boy Color</option><option value="12">Game Boy Advance</option></select><button type="button" class="ui" id="ssLiveSearch">Buscar no ScreenScraper</button></div><small id="ssLiveStatus" role="status"></small><div id="ssLiveResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;max-height:36vh;overflow:auto"></div>';
@@ -1155,7 +1135,7 @@ jobs:
             coverSearchPanel.classList.toggle("open");if(coverSearchPanel.classList.contains("open"))updateCoverSearch();
           });
           coverQuery.addEventListener("input",updateCoverSearch);
-          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;galleryStatus.textContent="";clearLiveResults();}
+          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;clearLiveResults();}
           let onlyMissingCovers=false;
           const missingButton=document.createElement("button");missingButton.type="button";missingButton.className="ui";missingButton.textContent="Sem capa";
           document.getElementById("btnOnlyCov").insertAdjacentElement("afterend",missingButton);
@@ -1170,6 +1150,15 @@ jobs:
           s=s.replace('function select(idx){',cover_tools_js+'\nfunction select(idx){\n  resetCoverSearch();',1)
           assert s.count('(!onlyCov||hasCov(g))')==1
           s=s.replace('(!onlyCov||hasCov(g))','(!onlyCov||hasCov(g))&&(!onlyMissingCovers||!hasCov(g))',1)
+          # Standard detail size; addition order is CSV insertion order, not an invented date.
+          s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
+          assert s.count('if(sort==="year")')==1
+          s=s.replace('if(sort==="year")','if(sort==="added") return (b.added_order||0)-(a.added_order||0);\n    if(sort==="year")',1)
+          s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
+          assert s.count('centerX=totalW*0.05;')>=1
+          s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added"||sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
+          assert s.count('t:r.t, p:r.p,')==1
+          s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
