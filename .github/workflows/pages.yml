@@ -1123,7 +1123,7 @@ jobs:
             const url=URL.createObjectURL(blob);
             try{
               const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
-              const scale=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));
+              const scale=Math.min(1,350/Math.max(im.naturalWidth,im.naturalHeight));
               const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
               const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
               const data=canvas.toDataURL("image/jpeg",.85);
@@ -1290,22 +1290,22 @@ jobs:
           print('Site before optimization:',before,'bytes')
           # Only generated, individually referenced scans; keep atlas geometry and logos intact.
           dirs=['screenscraper','original-fronts','ps3-full','nes-archive']
-          files=[p for d in dirs for p in (root/'covers'/d).rglob('*') if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg')]
+          files=[p for d in dirs for p in (root/'covers'/d).rglob('*') if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp')]
           texts=[root/'index.html']+list((root/'covers').rglob('*.json'))
-          for max_edge,quality in [(1600,86),(1200,83),(960,80)]:
-              if total()<800_000_000: break
+          for max_edge,quality in [(350,83)]:
               mapping={}
               for p in files:
                   if not p.exists(): continue
                   try:
                       with Image.open(p) as im:
                           im.load()
+                          needs_resize=max(im.size)>max_edge
                           im.thumbnail((max_edge,max_edge),Image.Resampling.LANCZOS)
                           if im.mode not in ('RGB','RGBA'): im=im.convert('RGBA' if 'transparency' in im.info else 'RGB')
                           buf=io.BytesIO()
                           im.save(buf,format='WEBP',quality=quality,method=4)
                           data=buf.getvalue()
-                      if len(data)>=p.stat().st_size: continue
+                      if not needs_resize and len(data)>=p.stat().st_size: continue
                       target=p.with_name(p.stem+'-'+p.suffix[1:].lower()+'.webp') if p.suffix.lower()!='.webp' else p
                       old=p.relative_to(root).as_posix()
                       new=target.relative_to(root).as_posix()
@@ -1325,6 +1325,7 @@ jobs:
               print('Site after optimization pass:',total(),'bytes')
           after=total()
           print('Site size:',before,'->',after,'bytes')
+          print('Individual scan maximum edge: 350 pixels')
           if after>900_000_000:
               raise SystemExit('Site exceeds safe Pages budget; keep the current published site unchanged.')
           PY
