@@ -1,0 +1,33 @@
+name: Implantar busca ScreenScraper
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: screenscraper-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Implantar Worker e configurar secrets
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SS_DEVID: ${{ secrets.SS_DEVID }}
+          SS_DEVPASSWORD: ${{ secrets.SS_DEVPASSWORD }}
+          SS_USER: ${{ secrets.SS_USER }}
+          SS_PASSWORD: ${{ secrets.SS_PASSWORD }}
+          SEARCH_TOKEN: ${{ secrets.SEARCH_TOKEN }}
+        run: |
+          set -eu
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
+            if [ -z "${!name}" ]; then echo "Missing configuration: $name"; exit 1; fi
+          done
+          npx --yes wrangler@4 deploy
+          for name in SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
+            printf '%s' "${!name}" | npx --yes wrangler@4 secret put "$name"
+          done
