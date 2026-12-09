@@ -1276,6 +1276,58 @@ jobs:
           s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","snes","atari"].includes(g.key)?"100% 100%":"contain"',1)
           p.write_text(s, encoding='utf-8')
           PY
+      - name: Otimizar imagens para o limite do GitHub Pages
+        run: |
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import io, re
+          root=Path('site')
+          def total():
+              return sum(p.stat().st_size for p in root.rglob('*') if p.is_file())
+          before=total()
+          print('Site before optimization:',before,'bytes')
+          # Only generated, individually referenced scans; keep atlas geometry and logos intact.
+          dirs=['screenscraper','original-fronts','ps3-full','nes-archive']
+          files=[p for d in dirs for p in (root/'covers'/d).rglob('*') if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg')]
+          texts=[root/'index.html']+list((root/'covers').rglob('*.json'))
+          for max_edge,quality in [(1600,86),(1200,83),(960,80)]:
+              if total()<800_000_000: break
+              mapping={}
+              for p in files:
+                  if not p.exists(): continue
+                  try:
+                      with Image.open(p) as im:
+                          im.load()
+                          im.thumbnail((max_edge,max_edge),Image.Resampling.LANCZOS)
+                          if im.mode not in ('RGB','RGBA'): im=im.convert('RGBA' if 'transparency' in im.info else 'RGB')
+                          buf=io.BytesIO()
+                          im.save(buf,format='WEBP',quality=quality,method=4)
+                          data=buf.getvalue()
+                      if len(data)>=p.stat().st_size: continue
+                      target=p.with_name(p.stem+'-'+p.suffix[1:].lower()+'.webp') if p.suffix.lower()!='.webp' else p
+                      old=p.relative_to(root).as_posix()
+                      new=target.relative_to(root).as_posix()
+                      target.write_bytes(data)
+                      if old!=new:
+                          mapping[old]=new
+                          p.unlink()
+                  except (OSError,ValueError) as e:
+                      print('Skipped image:',p.name,type(e).__name__)
+              if mapping:
+                  pattern=re.compile('|'.join(re.escape(k) for k in sorted(mapping,key=len,reverse=True)))
+                  for t in texts:
+                      if t.is_file():
+                          content=t.read_text(encoding='utf-8')
+                          t.write_text(pattern.sub(lambda m:mapping[m.group()],content),encoding='utf-8')
+              files=[p for d in dirs for p in (root/'covers'/d).rglob('*') if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp')]
+              print('Site after optimization pass:',total(),'bytes')
+          after=total()
+          print('Site size:',before,'->',after,'bytes')
+          if after>900_000_000:
+              raise SystemExit('Site exceeds safe Pages budget; keep the current published site unchanged.')
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
