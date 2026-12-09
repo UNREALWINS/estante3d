@@ -801,7 +801,7 @@ jobs:
                 art.className=face===spine?"spine-paper":"art";
                 Object.assign(art.style,{position:"absolute",left:"0",right:"0",top:"2%",bottom:"2%",height:"auto",backgroundImage:"url("+url+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});
                 face.appendChild(art);
-              }else Object.assign(face.style,{backgroundColor:s.body,backgroundImage:"url("+url+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});
+              }else Object.assign(face.style,{backgroundColor:s.body,backgroundImage:"url("+url+")",backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});
             }
             paint(front,art.front);paint(back,art.back);paint(spine,art.spine);
             if(art.spine)spine.dataset.spineSource="scan";
@@ -855,7 +855,7 @@ jobs:
           # Original soft cases differ; the actual cover spine overrides the baseline thickness.
           # Sources: https://www.neogeo-system.com/t9830-dimensions-d-une-boite-snaplock
           # https://www.bokujinsroom.net/arcade-resources/how-to-buy-neo-geo-games/authentic
-          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':45,'body':'#0b0b0b','spine':'#151515','text':'#f2f2f2'},'ps2':{'w':135,'h':190,'d':14}}
+          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':38,'body':'#0b0b0b','spine':'#151515','text':'#f2f2f2'},'ps2':{'w':135,'h':190,'d':14}}
           ss_geometry_platforms={'neo geo aes':'ngaes','playstation 2':'ps2'}
           ss_adaptive_ratios={}
           for key,files in ss_map.items():
@@ -878,6 +878,8 @@ jobs:
             if(!profile&&!["atari","ps1","nes","fc"].includes(g.key))return base;
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
+            // AES fixed-depth comparison test; keep other platforms adaptive.
+            if(g.key==="ngaes")return base;
             if(profile){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
