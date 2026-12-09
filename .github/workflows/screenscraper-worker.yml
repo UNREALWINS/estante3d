@@ -1,6 +1,11 @@
 name: Implantar busca ScreenScraper
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/screenscraper-worker.yml'
 permissions:
   contents: read
 jobs:
