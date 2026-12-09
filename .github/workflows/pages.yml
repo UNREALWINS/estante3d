@@ -247,7 +247,7 @@ jobs:
           s=s.replace('function loadCover(faceEl,game,spec){',ps3_code+'function loadCover(faceEl,game,spec){',1)
           s=s.replace('  addPS5FrontHeader(cover,game,spec);','  applyPS3FullFront(cover,game,spec);\n  addPS5FrontHeader(cover,game,spec);',1)
           s=s.replace('  addPS5FrontHeader(front,g,s);','  applyPS3FullFront(front,g,s);\n  addPS5FrontHeader(front,g,s);',1)
-          s=s.replace('el.style.backgroundSize="cover";','el.style.backgroundSize=/^(PlayStation 3|PS3)\\|/i.test(key)?"contain":"cover";',1)
+          s=s.replace('el.style.backgroundSize="cover";','el.style.backgroundSize=/^(Game Boy|PlayStation 3|PS3)\\|/i.test(key)?"100% 100%":"cover";',1)
           refresh_cover = "const refreshCoverButton=document.createElement(\"button\");\nrefreshCoverButton.type=\"button\";refreshCoverButton.className=\"ui\";refreshCoverButton.textContent=\"↻ Atualizar capa\";\nrefreshCoverButton.title=\"Recarregar a imagem da capa sem usar o cache\";\nrefreshCoverButton.id=\"dOvrRefresh\";\nrefreshCoverButton.style.cssText=\"\";\ndocument.getElementById(\"dOvrSave\").insertAdjacentElement(\"afterend\",refreshCoverButton);\nlet refreshSequence=0;\nrefreshCoverButton.addEventListener(\"click\",async()=>{\n const cube=detailCube;if(!cube||!cube.isConnected)return;\n const seq=++refreshSequence;\n refreshCoverButton.disabled=true;refreshCoverButton.textContent=\"↻ Recarregando…\";\n const jobs=[];\n const front=cube.querySelector(\".cf:last-child\");\n if(front){\n for(const el of [front,...front.querySelectorAll(\"*\")]){\n const bg=el.style.backgroundImage;\n const match=bg.match(/^url\\([\"']?(.*?)[\"']?\\)$/);\n if(!match||!match[1]||match[1].startsWith(\"data:\")||match[1].startsWith(\"blob:\"))continue;\n try{const url=new URL(match[1],document.baseURI);if(![\"http:\",\"https:\"].includes(url.protocol))continue;\n url.searchParams.set(\"_cover_refresh\",Date.now().toString());\n jobs.push(new Promise(resolve=>{const img=new Image();let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);if(ok&&cube===detailCube&&el.isConnected&&seq===refreshSequence)el.style.backgroundImage='url(\"'+url.href+'\")';resolve(ok);};const timer=setTimeout(()=>finish(false),12000);img.onload=()=>finish(true);img.onerror=()=>finish(false);img.src=url.href;}));\n }catch(_){}\n }}\n const results=await Promise.all(jobs);\n if(seq!==refreshSequence)return;\n refreshCoverButton.disabled=false;\n refreshCoverButton.textContent=results.some(Boolean)?\"✓ Capa recarregada\":jobs.length?\"↻ Falha — tentar novamente\":\"↻ Sem imagem para recarregar\";\n setTimeout(()=>{if(seq===refreshSequence)refreshCoverButton.textContent=\"↻ Atualizar capa\";},2500);\n});\n"
           assert s.count('function select(idx){') == 1
           s = s.replace('function select(idx){',refresh_cover+'\nfunction select(idx){',1)
@@ -855,7 +855,7 @@ jobs:
           # Original soft cases differ; the actual cover spine overrides the baseline thickness.
           # Sources: https://www.neogeo-system.com/t9830-dimensions-d-une-boite-snaplock
           # https://www.bokujinsroom.net/arcade-resources/how-to-buy-neo-geo-games/authentic
-          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':38,'body':'#0b0b0b','spine':'#151515','text':'#f2f2f2'},'ps2':{'w':135,'h':190,'d':14}}
+          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':38,'body':'#0b0b0b','spine':'#151515','text':'#f2f2f2'},'ps2':{'w':135,'h':190,'d':14},'gb':{'w':125,'h':125,'d':25}}
           ss_geometry_platforms={'neo geo aes':'ngaes','playstation 2':'ps2'}
           ss_adaptive_ratios={}
           for key,files in ss_map.items():
@@ -958,6 +958,14 @@ jobs:
           s=s.replace('</head>',jewel_css+'</head>',1)
           jewel_js=r'''
           const JEWEL_CASE_PLATFORMS=new Set(["ps1","saturn","dc","segacd","ngcd"]);
+          let FACE_OVR={};try{FACE_OVR=JSON.parse(localStorage.getItem("shelf.faces")||"{}");}catch(_){}
+          function paintManualFaces(front,back,spine,g){
+            const m=FACE_OVR[ovrKey(g)]||{};
+            for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
+              if(!url)continue;
+              face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
+            }
+          }
           function finishCaseFaces(front,back,g){
             if(JEWEL_CASE_PLATFORMS.has(g.key)&&!/longbox/i.test(g.t||"")){
               front.classList.add("jewel-glass-face");
@@ -978,7 +986,7 @@ jobs:
           '''
           assert s.count('function renderFullWrap(back,spine,front,g,s,W,H,D){')==1
           s=s.replace('function renderFullWrap(back,spine,front,g,s,W,H,D){',jewel_js+'\nfunction renderFullWrap(back,spine,front,g,s,W,H,D){',1)
-          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  finishCaseFaces(cover,back,game);'),('  cube.append(back,spL,spR,top,bot,front);','  finishCaseFaces(front,back,g);')]:
+          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
           # Publication timestamp reflects the generated artifact, not the visitor's clock.
@@ -1046,7 +1054,7 @@ jobs:
             if(!res.ok){let message="Falha na consulta ("+res.status+")";try{message=(await res.json()).error||message;}catch(_){}throw Error(message);}
             return res;
           }
-          async function applyLiveCover(blob,key){
+          async function applyLiveCover(blob,key,face="front"){
             const url=URL.createObjectURL(blob);
             try{
               const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
@@ -1055,9 +1063,9 @@ jobs:
               const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
               const data=canvas.toDataURL("image/jpeg",.85);
               if(selected==null||ovrKey(view[selected])!==key)return;
-              const proposed={...OVR,[key]:data};
-              localStorage.setItem("shelf.ovr",JSON.stringify(proposed));OVR[key]=data;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);select(idx);
+              const proposed={...FACE_OVR,[key]:{...(FACE_OVR[key]||{}),[face]:data}};
+              localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);selected=null;select(idx);
             }finally{URL.revokeObjectURL(url);}
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1088,10 +1096,26 @@ jobs:
                 function invalidate(){blob=null;use.disabled=true;image.hidden=true;}
                 region.addEventListener("change",invalidate);kind.addEventListener("change",invalidate);
                 preview.addEventListener("click",async()=>{invalidate();preview.disabled=true;note.textContent="Carregando...";
-                  try{const b=await (await liveRequest("/media",{system,id:game.id,kind:kind.value,region:region.value})).blob();if(seq!==liveSequence)return;blob=b;const url=URL.createObjectURL(b);liveURLs.push(url);image.src=url;image.hidden=false;use.disabled=false;note.textContent="";}catch(e){note.textContent=e.message;}finally{preview.disabled=false;}
+                  try{const b=await (await liveRequest("/media",{system,id:game.id,kind:kind.value,region:region.value})).blob();if(seq!==liveSequence)return;blob=b;const url=URL.createObjectURL(b);liveURLs.push(url);image.src=url;image.hidden=false;use.disabled=kind.value!=="box-2D";note.textContent=use.disabled?"Encarte ou scan: apenas visualização por enquanto.":"";}catch(e){note.textContent=e.message;}finally{preview.disabled=false;}
                 });
-                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key);}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
-                card.append(region,kind,preview,image,use,note);ssLiveResults.appendChild(card);
+                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,kind.value==="box-2D"?"front":"front");}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
+                const assets=document.createElement("button");assets.type="button";assets.className="ui";assets.textContent="Ver assets";
+                const assetPanel=document.createElement("div");assetPanel.hidden=true;assetPanel.style.cssText="display:grid;gap:6px";
+                assets.addEventListener("click",()=>{
+                  if(!assetPanel.hidden){assetPanel.hidden=true;assetPanel.style.display="none";return;}
+                  assetPanel.hidden=false;assetPanel.style.display="grid";assetPanel.replaceChildren();
+                  const labels={"box-2D":"Frente","box-2D-side":"Lombada","box-2D-back":"Verso","box-texture":"Textura","box-scan":"Scan"};
+                  const faces={"box-2D":"front","box-2D-side":"spine","box-2D-back":"back"};
+                  const list=(game.media||[]).filter(m=>labels[m.kind]&&m.region===region.value);
+                  for(const m of list.length?list:Object.keys(labels).map(kind=>({kind,region:region.value}))){
+                    const line=document.createElement("div");const btn=document.createElement("button");btn.className="ui";btn.textContent=labels[m.kind]+" · "+m.region.toUpperCase();
+                    const img=document.createElement("img");img.style.cssText="width:100%;max-height:160px;object-fit:contain";img.hidden=true;
+                    const apply=document.createElement("button");apply.className="ui";apply.textContent="Aplicar "+labels[m.kind];apply.hidden=true;let saved;
+                    btn.onclick=async()=>{btn.disabled=true;try{saved=await(await liveRequest("/media",{system,id:game.id,kind:m.kind,region:m.region})).blob();if(seq!==liveSequence)return;const u=URL.createObjectURL(saved);liveURLs.push(u);img.src=u;img.hidden=false;apply.hidden=!faces[m.kind];}catch(e){note.textContent=e.message;}finally{btn.disabled=false;}};
+                    apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind]);}catch(e){note.textContent="Não foi possível salvar.";}};line.append(btn,img,apply);assetPanel.appendChild(line);
+                  }
+                });
+                card.append(region,kind,preview,assets,image,use,note,assetPanel);ssLiveResults.appendChild(card);
               }
             }catch(e){if(seq===liveSequence)ssLiveStatus.textContent=e.message;}finally{if(seq===liveSequence)ssLiveButton.disabled=false;}
           });
