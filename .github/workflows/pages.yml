@@ -985,6 +985,25 @@ jobs:
             const d=depth>=10&&depth<=55?Math.round(depth*10)/10:standard;
             return {...base,w,h,d,material:"cardboard"};
           }
+          function specialPackageCase(g,base){
+            const key=ovrKey(g),meta={...(N64_SHAPES[key]||{}),...(FACE_OVR[key]?.n64meta||{})};
+            const title=g.t||"",pc=String(g.p||"").toLowerCase()==="pc"||g.key==="pc";
+            const kind=meta.packageType||(/\bbig[\s-]?box\b/i.test(title)?"bigbox":/\bsteelbook\b/i.test(title)?"steelbook":"");
+            // Marketing edition names are not evidence of physical outer-box dimensions.
+            const valid=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+            const custom=valid(meta.width,45,650)&&valid(meta.height,45,650)&&valid(meta.depth,5,450);
+            if(custom)return {...base,w:meta.width,h:meta.height,d:meta.depth,material:kind==="steelbook"?"metal":kind==="jewel"?"jewel":kind==="dvd"?"plastic":"cardboard",jewel:kind==="jewel"};
+            if(kind==="steelbook")return {...base,w:138,h:172,d:14,body:"#777a80",material:"metal"};
+            if(!pc&&kind!=="bigbox")return null;
+            const big=kind==="bigbox";
+            let w=big?200:135,h=big?250:190,standard=big?45:14,material=big?"cardboard":"plastic";
+            const front=Number(meta.front||meta.back)||0,raw=Number(meta.spine)||0;
+            const ratio=raw>0?Math.min(raw,1/raw):0;
+            if(pc&&!big&&kind==="jewel"){w=142;h=125;standard=10.4;material="jewel";}
+            if(big&&front>=.4&&front<=2.5){const long=h;w=front>=1?long:Math.round(long*front*10)/10;h=front>=1?Math.round(long/front*10)/10:long;}
+            const depth=ratio*h,d=depth>=standard*.65&&depth<=standard*2?Math.round(depth*10)/10:standard;
+            return {...base,w,h,d,material,jewel:material==="jewel"};
+          }
           function paintNintendoArt(face,url,g,side,s){
             face.replaceChildren();
             face.style.backgroundImage="none";face.style.backgroundColor=s.body;
@@ -1016,6 +1035,7 @@ jobs:
               face.replaceChildren();
               if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if((["ps3","ps4","ps5","psp","vita","gc","wii","wiiu","ds","n3ds","switch","switch2","xbox","x360","xone","xsx","seriesx"].includes(g.key)||/^Xbox (One|Series X)$/i.test(g.p||""))){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
+              if(specialPackageCase(g,s)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(smallPlatformCase(g,s)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(["ps1","nes","atari"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(g.key==="ps2"){
@@ -1106,6 +1126,7 @@ jobs:
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             // AES fixed-depth comparison test; keep other platforms adaptive.
+            const special=specialPackageCase(g,base);if(special)return special;
             if(["ps1","ps2","nes","atari","ngaes"].includes(g.key))return legacyCaseBox(g,base);
             const small=smallPlatformCase(g,base);if(small)return small;
             if(["n64","fc","sfc","snes"].includes(g.key))return nintendoCartonBox(g,base);
@@ -1199,6 +1220,7 @@ jobs:
             const m=FACE_OVR[ovrKey(g)]||{};
             for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
               if(!url)continue;
+              if(specialPackageCase(g,physicalCaseSpec(g))){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               if(["ps1","nes","atari"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               if(g.key==="ps2"){const spec=physicalCaseSpec(g);face.replaceChildren();face.style.background=spec.body;const paper=document.createElement("div");paper.className=face===spine?"spine-paper":"art";Object.assign(paper.style,{position:"absolute",left:"0",right:"0",top:"2%",bottom:"2%",height:"auto",backgroundImage:"url("+url+")",backgroundSize:"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});face.appendChild(paper);continue;}
               if(smallPlatformCase(g,physicalCaseSpec(g))){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
@@ -1310,7 +1332,7 @@ jobs:
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
           async function liveAspect(blob){
@@ -1318,7 +1340,7 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1377,10 +1399,10 @@ jobs:
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
-                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES)\|/.test(key))meta[face]=await liveAspect(b);
+                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
