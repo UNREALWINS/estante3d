@@ -793,7 +793,7 @@ jobs:
           # N64 dimensions are approximate original-box references, not protector outer dimensions.
           n64_shapes={}
           for key,g in ss_targets.items():
-              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom'): continue
+              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom','super famicom','snes'): continue
               entry=ss_report.get(key,{})
               meta={'region':entry.get('region') or ''}
               for face in ('front','back','spine'):
@@ -811,15 +811,16 @@ jobs:
             const key=ovrKey(g),scan=N64_SHAPES[key]||{},manual=FACE_OVR[key]||{};
             const meta={...scan,...(manual.n64meta||{})};
             const region=meta.region||"";
-            const jp=region==="jp";
+            const jp=region==="jp"||g.key==="sfc";
             const fc=g.key==="fc";
-            const long=fc?129:jp?190:180,short=fc?88:jp?137:127;
+            const super16=g.key==="sfc"||g.key==="snes";
+            const long=fc?129:super16?(jp?190:180):jp?190:180,short=fc?88:super16?(jp?106:127):jp?137:127;
             const front=Number.isFinite(meta.front)&&meta.front>0?meta.front:meta.back;
             const ratioFront=Number.isFinite(front)&&front>=.45&&front<=2.2?front:null;
             // Preserve the scan orientation; do not rotate an upright portrait cover.
-            const portrait=ratioFront!==null?ratioFront<1:false;
+            const portrait=ratioFront!==null?ratioFront<1:super16&&jp;
             let h=portrait?long:short,w=portrait?short:long;
-            if(fc&&ratioFront!==null){
+            if((fc||super16)&&ratioFront!==null){
               // Famicom publishers used different carton formats. Keep nominal long edge
               // and derive the other dimension from the original front scan.
               w=ratioFront>=1?long:Math.round(long*ratioFront*10)/10;
@@ -863,7 +864,7 @@ jobs:
             function paint(face,url){
               if(!url)return;
               face.replaceChildren();
-              if(["fc","n64"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
+              if(["fc","n64","sfc","snes"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(g.key==="ps2"){
                 face.style.background=s.body;
                 const art=document.createElement("div");
@@ -953,7 +954,7 @@ jobs:
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             // AES fixed-depth comparison test; keep other platforms adaptive.
             if(g.key==="ngaes")return base;
-            if(["n64","fc"].includes(g.key))return nintendoCartonBox(g,base);
+            if(["n64","fc","sfc","snes"].includes(g.key))return nintendoCartonBox(g,base);
             if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
@@ -1037,12 +1038,12 @@ jobs:
             const m=FACE_OVR[ovrKey(g)]||{};
             for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
               if(!url)continue;
-              if(["fc","n64"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
+              if(["fc","n64","sfc","snes"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
           function finishCaseFaces(front,back,g){
-            if(["fc","n64"].includes(g.key)&&!front.querySelector("img")){
+            if(["fc","n64","sfc","snes"].includes(g.key)&&!front.querySelector("img")){
               const key=ovrKey(g),url=OVR[key];
               if(url&&!wrapFor(g))paintNintendoArt(front,url,g,"front",physicalCaseSpec(g));
             }
@@ -1143,7 +1144,7 @@ jobs:
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
           async function liveAspect(blob){
@@ -1151,7 +1152,7 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1210,10 +1211,10 @@ jobs:
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
-                      if(/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key))meta[face]=await liveAspect(b);
+                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES)\|/.test(key))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
@@ -1281,7 +1282,7 @@ jobs:
           assert s.count('t:r.t, p:r.p,')==1
           s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
           # Display original art without crop on cardboard box faces.
-          s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","snes","atari"].includes(g.key)?"100% 100%":"contain"',1)
+          s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","atari"].includes(g.key)?"100% 100%":"contain"',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
