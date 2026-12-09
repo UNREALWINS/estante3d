@@ -600,7 +600,7 @@ jobs:
           s = s.replace('function paintDetailSpin(){','function paintDetailSpin(){if(detailCube&&detailCube._caseRender)detailCube._caseRender(detailAngle);',1)
           assert 'id="dOvrSave"' in s
           s = s.replace('</head>', "<style id=\"estante-dark-motion\">\nbody{background:radial-gradient(ellipse at 18% 18%,#26303a 0%,transparent 52%),radial-gradient(ellipse at 82% 78%,#252333 0%,transparent 56%),linear-gradient(135deg,#0a1018,#161c25 28%,#182725 56%,#221d29 78%,#0b0d12);background-size:175% 175%,180% 180%,240% 240%;background-position:0% 0%,100% 100%,0% 50%;animation:estanteNight 36s ease-in-out infinite alternate}\n@keyframes estanteNight{0%{background-position:0% 0%,100% 100%,0% 50%}50%{background-position:65% 20%,35% 80%,55% 65%}100%{background-position:100% 100%,0% 0%,100% 50%}}\n#detail .ovr #dOvrRefresh{position:static;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;padding:5px 8px;min-height:30px;font-size:11px;line-height:1.25;white-space:normal;max-width:150px;border-radius:7px}\n#detail .ovr #dOvrSave{flex:0 0 auto}\n@media(max-width:600px){#detail .ovr{justify-content:center}#detail .ovr input{flex:1 1 100%;min-width:0}#detail .ovr #dOvrRefresh{font-size:11px}}\n@media(prefers-reduced-motion:reduce){body{animation:none}}\n</style>"+'</head>',1)
-          # ScreenScraper: Atari 2600, PS1, NES and Famicom; no credentials in generated files or logs.
+          # ScreenScraper: Atari, PS1, NES/Famicom and Neo Geo AES; no credentials in generated files or logs.
           import urllib.error
           ss_auth={'devid':os.getenv('SS_DEVID',''),'devpassword':os.getenv('SS_DEVPASSWORD',''),'softname':'Estante3D','output':'json'}
           if os.getenv('SS_USER') and os.getenv('SS_PASSWORD'):
@@ -609,9 +609,9 @@ jobs:
           ss_dir.mkdir(parents=True,exist_ok=True)
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
-          ss_systems={'atari 2600/vcs':26,'playstation':57,'nes':3,'family computer / famicom':3}
+          ss_systems={'atari 2600/vcs':26,'playstation':57,'nes':3,'family computer / famicom':3,'neo geo aes':142}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
-          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:0 if item[1]['p'].strip().casefold() in ('nes','family computer / famicom') else 1))
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:0 if item[1]['p'].strip().casefold()=='neo geo aes' else (1 if item[1]['p'].strip().casefold() in ('nes','family computer / famicom') else 2)))
           ss_report={}
           ss_stop=False
           ss_last=0
@@ -704,9 +704,9 @@ jobs:
                           if kind in kinds and isinstance(region,str) and re.fullmatch(r'[a-z]{2,4}',region):
                               available.setdefault(region,set()).add(kind)
                   platform=g['p'].strip().casefold()
-                  region_order=['jp'] if platform=='family computer / famicom' else (['us','br','eu','wor','fr'] if platform=='nes' else ['br','us','wor','eu','jp','fr'])
+                  region_order=['jp'] if platform=='family computer / famicom' else (['us','br','eu','wor','fr'] if platform=='nes' else (['jp','us','eu'] if platform=='neo geo aes' else ['br','us','wor','eu','jp','fr']))
                   # Prefer completeness; when tied prefer Brazilian artwork, then North American.
-                  regions=sorted((x for x in available if (platform!='family computer / famicom' or x=='jp') and (platform!='nes' or x not in ('jp','kr','cn','tw','asi')) and ('box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x])), key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
+                  regions=sorted((x for x in available if (platform!='family computer / famicom' or x=='jp') and (platform!='nes' or x not in ('jp','kr','cn','tw','asi')) and (platform!='neo geo aes' or x in ('jp','us','eu')) and ('box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x])), key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
                   files={}
                   region=regions[0] if regions else None
                   if region:
@@ -722,7 +722,7 @@ jobs:
                   memo.write_text(json.dumps(result),encoding='utf-8')
               return result
           if ss_auth['devid'] and ss_auth['devpassword']:
-              print('ScreenScraper: developer credentials configured; starting NES/Famicom, Atari and PS1 scrape.')
+              print('ScreenScraper: developer credentials configured; starting Neo Geo AES, NES/Famicom, Atari and PS1 scrape.')
               def ss_safe_error(e):
                   label=str(e)
                   if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',label): return label
@@ -758,7 +758,7 @@ jobs:
               print('ScreenScraper scrape skipped: developer secrets missing.')
           (ss_dir/'report.json').write_text(json.dumps(ss_report,ensure_ascii=False,indent=2),encoding='utf-8')
           ss_map={k:v['files'] for k,v in ss_report.items() if v.get('files')}
-          for platform in ('NES','Family Computer / Famicom','Atari 2600/VCS','PlayStation'):
+          for platform in ('Neo Geo AES','NES','Family Computer / Famicom','Atari 2600/VCS','PlayStation'):
               targets=[k for k,g in ss_targets.items() if g['p'].strip().casefold()==platform.casefold()]
               results=[ss_report[k] for k in targets if k in ss_report]
               statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
@@ -769,7 +769,7 @@ jobs:
           ss_js+=r'''
           function paintScreenScraperMedia(back,spine,front,g,s){
             const art=SS_MEDIA[ovrKey(g)];
-            if(!["atari","ps1","nes","fc"].includes(g.key)||!art||OVR[ovrKey(g)])return;
+            if(!["atari","ps1","nes","fc","ngaes"].includes(g.key)||!art||OVR[ovrKey(g)])return;
             const oldWrap=wrapFor(g);
             if(oldWrap&&!(art.front&&art.spine&&art.back))return;
             function paint(face,url){
@@ -824,12 +824,38 @@ jobs:
               except Exception: pass
           print('NES/Famicom spine thickness:',len(nintendo_spine_ratios),'measured')
           atari_geometry_js+='const NINTENDO_SPINE_RATIOS='+json.dumps(nintendo_spine_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          # New platforms use a common dimension registry and per-title measured spine ratio.
+          # AES exterior snaplock measurements reported by collectors: 170 x 220 x 45 mm.
+          # Original soft cases differ; the actual cover spine overrides the baseline thickness.
+          # Sources: https://www.neogeo-system.com/t9830-dimensions-d-une-boite-snaplock
+          # https://www.bokujinsroom.net/arcade-resources/how-to-buy-neo-geo-games/authentic
+          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':45}}
+          ss_geometry_platforms={'neo geo aes':'ngaes'}
+          ss_adaptive_ratios={}
+          for key,files in ss_map.items():
+              platform=ss_targets[key]['p'].strip().casefold()
+              if platform not in ss_geometry_platforms or not files.get('spine'): continue
+              try:
+                  width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
+                  ratio=width/height
+                  if .05<=ratio<=.55:
+                      ss_adaptive_ratios[key]=round(ratio,7)
+              except Exception: pass
+          print('Neo Geo AES spine thickness:',len(ss_adaptive_ratios),'measured')
+          atari_geometry_js+='const SS_CASE_PROFILES='+json.dumps(ss_case_profiles)+';\n'
+          atari_geometry_js+='const SS_ADAPTIVE_RATIOS='+json.dumps(ss_adaptive_ratios,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           atari_geometry_js+=r'''
           function physicalCaseSpec(g){
-            const base=SPECS[g.key]||SPECS.pc;
-            if(!["atari","ps1","nes","fc"].includes(g.key))return base;
+            const original=SPECS[g.key]||SPECS.pc;
+            const profile=SS_CASE_PROFILES[g.key];
+            const base=profile?{...original,...profile}:original;
+            if(!profile&&!["atari","ps1","nes","fc"].includes(g.key))return base;
             const key=ovrKey(g),art=SS_MEDIA[key];
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
+            if(profile){
+              const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
+              return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
+            }
             if(["ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?(g.key==="ps1"?PS1_SPINE_RATIOS[key]:NINTENDO_SPINE_RATIOS[key]):null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
