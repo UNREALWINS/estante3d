@@ -959,6 +959,82 @@ jobs:
           for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  finishCaseFaces(cover,back,game);'),('  cube.append(back,spL,spR,top,bot,front);','  finishCaseFaces(front,back,g);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
+          # Publication timestamp reflects the generated artifact, not the visitor's clock.
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          stamp=datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M')
+          s=s.replace('</body>','<div id="shelfUpdated">Estante 3D · Atualizada em '+stamp+' (Brasília)</div></body>',1)
+          cover_tools_css='''<style id="cover-search-tools">
+          #shelfUpdated{position:fixed;bottom:5px;right:12px;font:10px/1.2 Arial,sans-serif;color:#ffffff55;z-index:3;pointer-events:none}
+          #coverSearchPanel{margin-top:7px;display:none;gap:6px;flex-direction:column;font-size:12px}
+          #coverSearchPanel.open{display:flex}
+          #coverSearchLinks,#coverSearchCandidates{display:flex;flex-wrap:wrap;gap:6px}
+          #coverSearchPanel a{color:var(--ink);font-size:11px;text-decoration:underline;padding:4px}
+          #coverSearchPanel input{width:100%;min-width:0}
+          #coverSearchCandidates button{width:78px;display:flex;flex-direction:column;gap:3px;align-items:center;white-space:normal;font-size:10px;padding:4px}
+          #coverSearchCandidates img{width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px}
+          #detail .card{max-height:92dvh;overflow:auto}
+          @media(max-width:600px){#shelfUpdated{font-size:9px;bottom:3px;right:6px}}
+          </style>'''
+          s=s.replace('</head>',cover_tools_css+'</head>',1)
+          cover_tools_js=r'''
+          const coverSearchButton=document.createElement("button");
+          coverSearchButton.type="button";coverSearchButton.className="ui";coverSearchButton.textContent="Buscar capas";
+          document.getElementById("dOvrSave").insertAdjacentElement("afterend",coverSearchButton);
+          const coverSearchPanel=document.createElement("section");
+          coverSearchPanel.id="coverSearchPanel";
+          coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Escolha uma capa local ou abra uma fonte externa e cole a URL da imagem no campo acima. Alterações manuais ficam neste navegador.</small>';
+          document.getElementById("dOvrSave").closest(".ovr").insertAdjacentElement("afterend",coverSearchPanel);
+          const coverQuery=document.getElementById("coverSearchQuery");
+          let coverSearchKey=null;
+          function updateCoverSearch(){
+            const g=selected==null?null:view[selected];if(!g)return;
+            const query=coverQuery.value.trim()||g.t+" "+g.p;
+            const links=document.getElementById("coverSearchLinks");links.replaceChildren();
+            const targets=[
+              ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+" cover box art")],
+              ["ScreenScraper","https://www.google.com/search?q="+encodeURIComponent("site:screenscraper.fr "+query)],
+              ["The Cover Project","https://www.google.com/search?q="+encodeURIComponent("site:thecoverproject.net "+query)],
+              ["GameTDB","https://www.google.com/search?q="+encodeURIComponent("site:gametdb.com "+query)],
+              ["Internet Archive","https://archive.org/search?query="+encodeURIComponent(query+" cover")]
+            ];
+            for(const [name,url] of targets){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name;links.appendChild(a);}
+            const candidates=document.getElementById("coverSearchCandidates");candidates.replaceChildren();
+            const key=ovrKey(g),m=SS_MEDIA[key]||{},options=[];
+            if(m.front)options.push(["ScreenScraper",m.front]);
+            const wrap=wrapFor(g);if(wrap?.u)options.push(["Enc. completo",wrap.u]);
+            if(typeof VERIFIED_ORIGINAL_FRONTS!=="undefined"&&VERIFIED_ORIGINAL_FRONTS[key])options.push(["Arte original",VERIFIED_ORIGINAL_FRONTS[key]]);
+            for(const [name,url] of options){
+              const b=document.createElement("button");b.type="button";b.className="ui";
+              const im=document.createElement("img");im.src=url;im.alt=name;im.loading="lazy";
+              const label=document.createElement("span");label.textContent=name;b.append(im,label);
+              b.addEventListener("click",()=>{if(selected==null||ovrKey(view[selected])!==key)return;document.getElementById("dOvr").value=new URL(url,document.baseURI).href;document.getElementById("dOvrSave").click();});
+              candidates.appendChild(b);
+            }
+            if(!options.length){const msg=document.createElement("small");msg.textContent="Nenhuma opção local adicional. Use as fontes de pesquisa acima.";candidates.appendChild(msg);}
+          }
+          coverSearchButton.addEventListener("click",()=>{
+            if(selected==null)return;
+            const g=view[selected],key=ovrKey(g);
+            if(coverSearchKey!==key){coverSearchKey=key;coverQuery.value=g.t+" "+g.p;}
+            coverSearchPanel.classList.toggle("open");if(coverSearchPanel.classList.contains("open"))updateCoverSearch();
+          });
+          coverQuery.addEventListener("input",updateCoverSearch);
+          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;}
+          let onlyMissingCovers=false;
+          const missingButton=document.createElement("button");missingButton.type="button";missingButton.className="ui";missingButton.textContent="Sem capa";
+          document.getElementById("btnOnlyCov").insertAdjacentElement("afterend",missingButton);
+          missingButton.addEventListener("click",()=>{
+            onlyMissingCovers=!onlyMissingCovers;missingButton.classList.toggle("active",onlyMissingCovers);missingButton.setAttribute("aria-pressed",String(onlyMissingCovers));
+            if(onlyMissingCovers){onlyCov=false;document.getElementById("btnOnlyCov").classList.remove("active");}
+            if(selected!=null)deselect();applyFilters();
+          });
+          document.getElementById("btnOnlyCov").addEventListener("click",()=>{if(onlyMissingCovers){onlyMissingCovers=false;missingButton.classList.remove("active");missingButton.setAttribute("aria-pressed","false");applyFilters();}});
+          '''
+          assert s.count('function select(idx){')==1
+          s=s.replace('function select(idx){',cover_tools_js+'\nfunction select(idx){\n  resetCoverSearch();',1)
+          assert s.count('(!onlyCov||hasCov(g))')==1
+          s=s.replace('(!onlyCov||hasCov(g))','(!onlyCov||hasCov(g))&&(!onlyMissingCovers||!hasCov(g))',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
