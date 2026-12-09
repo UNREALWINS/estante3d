@@ -1,6 +1,6 @@
 // Private upstream credentials are Worker secrets, never returned to the browser.
 const ORIGIN="https://unrealwins.github.io";
-const systems=new Set(["3","26","57","58","142","9","10","12"]);
+let systemCache=null;
 const regions=/^[a-z]{2,4}$/;
 const kinds=new Set(["box-2D","box-2D-side","box-2D-back","box-texture","box-scan"]);
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Vary":"Origin","Cache-Control":"no-store"}});}
@@ -26,7 +26,7 @@ export default {async fetch(req,env){
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
   if(!limit.success)return reply({error:"Limite temporário de consultas"},429);
-  const system=u.searchParams.get("system");if(!systems.has(system))return reply({error:"Plataforma não suportada"},400);
+  const system=u.searchParams.get("system")||"";
   const auth={devid:env.SS_DEVID,devpassword:env.SS_DEVPASSWORD,ssid:env.SS_USER,sspassword:env.SS_PASSWORD,softname:"Estante3D",output:"json"};
   if(!auth.devid||!auth.devpassword||!auth.ssid||!auth.sspassword)return reply({error:"Serviço não configurado"},503);
   async function upstream(endpoint,params){stage="conexão com ScreenScraper";const url=new URL("https://api.screenscraper.fr/api2/"+endpoint);for(const [k,v] of Object.entries({...auth,...params}))url.searchParams.set(k,v);const controller=new AbortController();
@@ -43,6 +43,18 @@ export default {async fetch(req,env){
     }
     throw new Error("redirect_limit");
   }finally{clearTimeout(timer);}}
+  if(u.pathname==="/systems"){
+   if(systemCache&&Date.now()-systemCache.at<3600000)return reply({systems:systemCache.items});
+   const res=await upstream("systemesListe.php",{});
+   if(!res.ok)return reply({error:"Lista de plataformas indisponível ("+res.status+")"},502);
+   const data=await res.json();let rows=data.response?.systemes||data.systemes||[];
+   if(!Array.isArray(rows))rows=rows.systeme||Object.values(rows);
+   if(!Array.isArray(rows))rows=[rows];
+   const items=rows.filter(x=>x&&/^\d{1,6}$/.test(String(x.id))).map(x=>({id:String(x.id),name:String(x.noms?.nom_eu||x.noms?.nom_us||x.noms?.nom_recalbox||x.nom||x.name||("Sistema "+x.id)).slice(0,150)}));
+   if(!items.length)return reply({error:"Lista de plataformas vazia"},502);
+   systemCache={at:Date.now(),items};return reply({systems:items});
+  }
+  if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
   if(u.pathname==="/search"){
    const q=(u.searchParams.get("q")||"").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa de 2 a 100 caracteres"},400);
    const res=await upstream("jeuRecherche.php",{systemeid:system,recherche:q});if(!res.ok)return reply({error:"ScreenScraper indisponível",status:res.status},502);
