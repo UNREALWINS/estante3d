@@ -29,7 +29,20 @@ export default {async fetch(req,env){
   const system=u.searchParams.get("system");if(!systems.has(system))return reply({error:"Plataforma não suportada"},400);
   const auth={devid:env.SS_DEVID,devpassword:env.SS_DEVPASSWORD,ssid:env.SS_USER,sspassword:env.SS_PASSWORD,softname:"Estante3D",output:"json"};
   if(!auth.devid||!auth.devpassword||!auth.ssid||!auth.sspassword)return reply({error:"Serviço não configurado"},503);
-  async function upstream(endpoint,params){stage="conexão com ScreenScraper";const url=new URL("https://api.screenscraper.fr/api2/"+endpoint);for(const [k,v] of Object.entries({...auth,...params}))url.searchParams.set(k,v);return fetch(url,{redirect:"error",signal:AbortSignal.timeout(15000)});}
+  async function upstream(endpoint,params){stage="conexão com ScreenScraper";const url=new URL("https://api.screenscraper.fr/api2/"+endpoint);for(const [k,v] of Object.entries({...auth,...params}))url.searchParams.set(k,v);const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),25000);
+  try{
+    for(let hop=0;hop<3;hop++){
+      const response=await fetch(url.toString(),{redirect:"manual",signal:controller.signal,headers:{"User-Agent":"Estante3D","Accept":"*/*"}});
+      if(![301,302,303,307,308].includes(response.status))return response;
+      const location=response.headers.get("Location");
+      if(!location)throw new Error("redirect_missing");
+      const target=new URL(location,url);
+      if(target.protocol!=="https:"||target.hostname!=="api.screenscraper.fr"||target.port||target.username||target.password)throw new Error("redirect_blocked");
+      url.href=target.href;
+    }
+    throw new Error("redirect_limit");
+  }finally{clearTimeout(timer);}}
   if(u.pathname==="/search"){
    const q=(u.searchParams.get("q")||"").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa de 2 a 100 caracteres"},400);
    const res=await upstream("jeuRecherche.php",{systemeid:system,recherche:q});if(!res.ok)return reply({error:"ScreenScraper indisponível",status:res.status},502);
@@ -48,5 +61,5 @@ export default {async fetch(req,env){
    return new Response(bytes,{headers:{"Content-Type":type,"Access-Control-Allow-Origin":ORIGIN,"Vary":"Origin","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   }
   return reply({error:"Rota inválida"},404);
- }catch(e){const category=e?.name==="TimeoutError"||e?.name==="AbortError"?"tempo limite":e?.name==="SyntaxError"?"resposta inválida": "falha de execução";return reply({error:"Falha em "+stage+" ("+category+")"},502);}
+ }catch(e){const category=e?.name==="TimeoutError"||e?.name==="AbortError"?"tempo limite":e?.name==="SyntaxError"?"resposta inválida": ["redirect_missing","redirect_blocked","redirect_limit"].includes(e?.message)?"redirecionamento não permitido":e?.name==="TypeError"?"erro de rede ou transporte":"falha de execução";return reply({error:"Falha em "+stage+" ("+category+")"},502);}
 }};
