@@ -1033,10 +1033,10 @@ jobs:
           });
           const liveBox=document.createElement("section");
           liveBox.style.cssText="display:flex;flex-direction:column;gap:6px;min-width:0";
-          liveBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="ssAccess" class="ui" type="password" placeholder="Código de acesso (SEARCH_TOKEN)" autocomplete="off" aria-label="Código de acesso ScreenScraper"><select id="ssPlatform" class="ui" aria-label="Plataforma ScreenScraper"><option value="3">NES / Famicom</option><option value="26">Atari 2600</option><option value="57">PS1</option><option value="58">PS2</option><option value="142">Neo Geo AES</option></select><button type="button" class="ui" id="ssLiveSearch">Buscar no ScreenScraper</button></div><small id="ssLiveStatus" role="status"></small><div id="ssLiveResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;max-height:36vh;overflow:auto"></div>';
+          liveBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="ssAccess" class="ui" type="password" placeholder="Código de acesso (SEARCH_TOKEN)" autocomplete="off" aria-label="Código de acesso ScreenScraper"><select id="ssPlatform" class="ui" aria-label="Plataforma ScreenScraper"><option value="3">NES / Famicom</option><option value="26">Atari 2600</option><option value="57">PS1</option><option value="58">PS2</option><option value="142">Neo Geo AES</option><option value="9">Game Boy</option><option value="10">Game Boy Color</option><option value="12">Game Boy Advance</option></select><button type="button" class="ui" id="ssLiveSearch">Buscar no ScreenScraper</button></div><small id="ssLiveStatus" role="status"></small><div id="ssLiveResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;max-height:36vh;overflow:auto"></div>';
           coverSearchPanel.insertBefore(liveBox,document.getElementById("coverSearchLinks"));
           const ssAccess=document.getElementById("ssAccess"),ssPlatform=document.getElementById("ssPlatform"),ssLiveStatus=document.getElementById("ssLiveStatus"),ssLiveResults=document.getElementById("ssLiveResults"),ssLiveButton=document.getElementById("ssLiveSearch");
-          const liveSystem={nes:"3",fc:"3",atari:"26",ps1:"57",ps2:"58",ngaes:"142"};
+          const liveSystem={nes:"3",fc:"3",atari:"26",ps1:"57",ps2:"58",ngaes:"142",gb:"9",gbc:"10",gba:"12"};
           let liveSequence=0,liveURLs=[];
           function clearLiveResults(){liveSequence++;for(const u of liveURLs)URL.revokeObjectURL(u);liveURLs=[];ssLiveResults.replaceChildren();ssLiveStatus.textContent="";ssLiveButton.disabled=false;}
           async function liveRequest(path,params){
@@ -1064,6 +1064,7 @@ jobs:
             if(selected==null)return;
             const key=ovrKey(view[selected]),query=coverQuery.value.trim(),system=ssPlatform.value;
             clearLiveResults();const seq=liveSequence;
+            if(!system){ssLiveStatus.textContent="Selecione uma plataforma compatível.";return;}
             if(query.length<2){ssLiveStatus.textContent="Digite pelo menos duas letras.";return;}
             if(!ssAccess.value.trim()){ssLiveStatus.textContent="Informe seu código SEARCH_TOKEN.";return;}
             ssLiveButton.disabled=true;ssLiveStatus.textContent="Consultando ScreenScraper...";
@@ -1126,7 +1127,7 @@ jobs:
           coverSearchButton.addEventListener("click",()=>{
             if(selected==null)return;
             const g=view[selected],key=ovrKey(g);
-            if(coverSearchKey!==key){coverSearchKey=key;coverQuery.value=g.t;if(liveSystem[g.key])ssPlatform.value=liveSystem[g.key];}
+            if(coverSearchKey!==key){coverSearchKey=key;coverQuery.value=g.t;ssPlatform.value=liveSystem[g.key]||"";}
             coverSearchPanel.classList.toggle("open");if(coverSearchPanel.classList.contains("open"))updateCoverSearch();
           });
           coverQuery.addEventListener("input",updateCoverSearch);
