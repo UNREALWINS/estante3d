@@ -791,6 +791,25 @@ jobs:
           ss_js='const SS_CATALOG='+json.dumps(ss_catalog,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+='const SS_MEDIA='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+=r'''
+          // Keep the face geometry intact; normalize the artwork inside the face only.
+          function paintNintendoArt(face,url,g,side,s){
+            face.replaceChildren();
+            face.style.backgroundImage="none";face.style.backgroundColor=s.body;
+            const im=document.createElement("img");
+            im.alt="";im.draggable=false;
+            Object.assign(im.style,{position:"absolute",left:"50%",top:"50%",width:"100%",height:"100%",objectFit:"contain",transform:"translate(-50%,-50%)",pointerEvents:"none"});
+            im.onload=()=>{
+              const ratio=im.naturalWidth/im.naturalHeight;
+              const rockman=g.key==="fc"&&/^rockman\s*2(?:\b|$)/i.test(g.t);
+              const rotate=side==="spine"?ratio>1.25:(rockman||g.key==="n64")&&ratio<.85;
+              if(rotate){
+                const w=side==="spine"?s.d:s.w,h=s.h;
+                im.style.width=(h/w*100)+"%";im.style.height=(w/h*100)+"%";
+                im.style.transform="translate(-50%,-50%) rotate("+ (side==="spine"?-90:90) +"deg)";
+              }
+            };
+            face.appendChild(im);im.src=url;
+          }
           function paintScreenScraperMedia(back,spine,front,g,s){
             const art=SS_MEDIA[ovrKey(g)];
             if(!art)return;
@@ -799,6 +818,7 @@ jobs:
             function paint(face,url){
               if(!url)return;
               face.replaceChildren();
+              if(["fc","n64"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(g.key==="ps2"){
                 face.style.background=s.body;
                 const art=document.createElement("div");
@@ -871,7 +891,8 @@ jobs:
               try:
                   width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
                   ratio=width/height
-                  if .035<=ratio<=(.25 if platform=='playstation 2' else .55):
+                  if platform in ('nintendo 64','family computer / famicom') and ratio>1.25: ratio=1/ratio
+                  if .035<=ratio<=(.25 if platform in ('playstation 2','nintendo 64') else .55):
                       ss_adaptive_ratios[key]=round(ratio,7)
               except Exception: pass
           print('Adaptive spine thickness:',{p:sum(ss_targets[k]['p'].strip().casefold()==p for k in ss_adaptive_ratios) for p in ss_geometry_platforms})
@@ -970,10 +991,16 @@ jobs:
             const m=FACE_OVR[ovrKey(g)]||{};
             for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
               if(!url)continue;
+              if(["fc","n64"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
           function finishCaseFaces(front,back,g){
+            // Legacy atlas/URL front for the reported sideways Rockman 2.
+            if(g.key==="fc"&&/^rockman\s*2(?:\b|$)/i.test(g.t)&&!front.querySelector("img")){
+              const key=ovrKey(g),url=OVR[key];
+              if(url&&!wrapFor(g))paintNintendoArt(front,url,g,"front",physicalCaseSpec(g));
+            }
             if(JEWEL_CASE_PLATFORMS.has(g.key)&&!/longbox/i.test(g.t||"")){
               front.classList.add("jewel-glass-face");
               back.classList.add("jewel-glass-face","jewel-glass-back");
@@ -1200,7 +1227,7 @@ jobs:
           assert s.count('t:r.t, p:r.p,')==1
           s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
           # Display original art without crop on cardboard box faces.
-          s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","fc","snes","n64","atari"].includes(g.key)?"100% 100%":"contain"',1)
+          s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","snes","atari"].includes(g.key)?"100% 100%":"contain"',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
