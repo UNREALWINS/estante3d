@@ -669,6 +669,7 @@ jobs:
                   if min(w,h)<25 or max(w,h)<100: return None
               except Exception: return None
               return name
+          # Cache only sanitized public artwork paths; never API URLs or credentials.
           def ss_game(g):
               system_id=ss_systems[g['p'].strip().casefold()]
               key=g['p']+'|'+g['t']
@@ -717,7 +718,17 @@ jobs:
                               if name: files[kinds[kind]]=name
                           except RuntimeError:
                               if ss_stop: break
-                  result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files}
+                  alternatives=[]
+                  if files.get('front'):
+                      alternatives.append({'region':region,'file':files['front']})
+                  # Bounded extra requests, only for region variants of the verified title.
+                  for alt in regions[1:5]:
+                      if ss_stop or 'box-2D' not in available[alt]: continue
+                      try:
+                          name=ss_store(system_id,gid,'box-2D',alt)
+                          if name: alternatives.append({'region':alt,'file':name})
+                      except RuntimeError: break
+                  result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files,'alternatives':alternatives}
               if not ss_stop and result.get('files'):
                   memo.write_text(json.dumps(result),encoding='utf-8')
               return result
@@ -753,6 +764,13 @@ jobs:
                       for file in result['files'].values():
                           name=pathlib.Path(file).name
                           shutil.copyfile(ss_cache/name,ss_dir/name)
+                  alternatives=[]
+                  for item in result.get('alternatives',[]):
+                      name=pathlib.Path(item['file']).name
+                      if (ss_cache/name).is_file():
+                          shutil.copyfile(ss_cache/name,ss_dir/name)
+                          alternatives.append({'region':item['region'],'file':'covers/screenscraper/'+name})
+                  result['alternatives']=alternatives
                   ss_report[key]=result
           else:
               print('ScreenScraper scrape skipped: developer secrets missing.')
@@ -765,7 +783,9 @@ jobs:
               print('ScreenScraper '+platform+':',sum(k in ss_map for k in targets),'/',len(targets),'unique titles; statuses:',statuses)
               print('ScreenScraper '+platform+' media:',{face:sum(face in ss_map.get(k,{}) for k in targets) for face in ('front','spine','back','texture','scan')})
               print('ScreenScraper '+platform+' unmatched:',[ss_targets[k]['t'] for k in targets if ss_report.get(k,{}).get('status')=='no_unique_match'])
-          ss_js='const SS_MEDIA='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          ss_catalog={k:v.get('alternatives',[]) or ([{'region':v.get('region'),'file':v['files']['front']}] if v.get('files',{}).get('front') else []) for k,v in ss_report.items()}
+          ss_js='const SS_CATALOG='+json.dumps(ss_catalog,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          ss_js+='const SS_MEDIA='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+=r'''
           function paintScreenScraperMedia(back,spine,front,g,s){
             const art=SS_MEDIA[ovrKey(g)];
@@ -983,9 +1003,32 @@ jobs:
           document.getElementById("dOvrSave").insertAdjacentElement("afterend",coverSearchButton);
           const coverSearchPanel=document.createElement("section");
           coverSearchPanel.id="coverSearchPanel";
-          coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Escolha uma capa local ou abra uma fonte externa e cole a URL da imagem no campo acima. Alterações manuais ficam neste navegador.</small>';
+          coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Resultados ScreenScraper sincronizados pelo GitHub. Escolha uma edição ou importe uma foto. Alterações manuais ficam neste navegador.</small>';
           document.getElementById("dOvrSave").closest(".ovr").insertAdjacentElement("afterend",coverSearchPanel);
           const coverQuery=document.getElementById("coverSearchQuery");
+          const galleryButton=document.createElement("button");galleryButton.type="button";galleryButton.className="ui";galleryButton.textContent="Enviar capa da galeria";
+          const galleryInput=document.createElement("input");galleryInput.type="file";galleryInput.accept="image/*";galleryInput.hidden=true;
+          const galleryStatus=document.createElement("small");galleryStatus.setAttribute("role","status");
+          coverSearchPanel.prepend(galleryButton,galleryInput,galleryStatus);
+          let galleryKey=null;
+          galleryButton.addEventListener("click",()=>{if(selected==null)return;galleryKey=ovrKey(view[selected]);galleryInput.value="";galleryInput.click();});
+          galleryInput.addEventListener("change",async()=>{
+            const file=galleryInput.files?.[0],key=galleryKey;if(!file)return;
+            if(!file.type.startsWith("image/")||file.size>25*1024*1024){galleryStatus.textContent="Selecione uma imagem de até 25 MB.";return;}
+            const url=URL.createObjectURL(file);
+            try{
+              const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
+              const scale=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));
+              const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
+              const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
+              const data=canvas.toDataURL("image/jpeg",.85);
+              if(selected==null||ovrKey(view[selected])!==key)return;
+              const proposed={...OVR,[key]:data};
+              try{localStorage.setItem("shelf.ovr",JSON.stringify(proposed));}catch(_){galleryStatus.textContent="Armazenamento do navegador cheio; a capa anterior foi preservada.";return;}
+              OVR[key]=data;const idx=selected;render(true);select(idx);
+              galleryStatus.textContent="Capa salva neste navegador.";
+            }catch(_){galleryStatus.textContent="Não foi possível abrir a imagem. Tente JPEG ou PNG.";}finally{URL.revokeObjectURL(url);}
+          });
           let coverSearchKey=null;
           function updateCoverSearch(){
             const g=selected==null?null:view[selected];if(!g)return;
@@ -993,7 +1036,6 @@ jobs:
             const links=document.getElementById("coverSearchLinks");links.replaceChildren();
             const targets=[
               ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+" cover box art")],
-              ["ScreenScraper","https://www.google.com/search?q="+encodeURIComponent("site:screenscraper.fr "+query)],
               ["The Cover Project","https://www.google.com/search?q="+encodeURIComponent("site:thecoverproject.net "+query)],
               ["GameTDB","https://www.google.com/search?q="+encodeURIComponent("site:gametdb.com "+query)],
               ["Internet Archive","https://archive.org/search?query="+encodeURIComponent(query+" cover")]
@@ -1001,7 +1043,9 @@ jobs:
             for(const [name,url] of targets){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name;links.appendChild(a);}
             const candidates=document.getElementById("coverSearchCandidates");candidates.replaceChildren();
             const key=ovrKey(g),m=SS_MEDIA[key]||{},options=[];
-            if(m.front)options.push(["ScreenScraper",m.front]);
+            const ssOptions=SS_CATALOG[key]||[];
+            for(const item of ssOptions)options.push(["ScreenScraper · "+(item.region||"").toUpperCase(),item.file]);
+            if(!ssOptions.length&&m.front)options.push(["ScreenScraper",m.front]);
             const wrap=wrapFor(g);if(wrap?.u)options.push(["Enc. completo",wrap.u]);
             if(typeof VERIFIED_ORIGINAL_FRONTS!=="undefined"&&VERIFIED_ORIGINAL_FRONTS[key])options.push(["Arte original",VERIFIED_ORIGINAL_FRONTS[key]]);
             for(const [name,url] of options){
@@ -1020,7 +1064,7 @@ jobs:
             coverSearchPanel.classList.toggle("open");if(coverSearchPanel.classList.contains("open"))updateCoverSearch();
           });
           coverQuery.addEventListener("input",updateCoverSearch);
-          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;}
+          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;galleryStatus.textContent="";}
           let onlyMissingCovers=false;
           const missingButton=document.createElement("button");missingButton.type="button";missingButton.className="ui";missingButton.textContent="Sem capa";
           document.getElementById("btnOnlyCov").insertAdjacentElement("afterend",missingButton);
