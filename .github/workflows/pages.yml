@@ -612,6 +612,7 @@ jobs:
           ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
           ss_targets=dict(sorted(ss_targets.items(),key=lambda item:item[0]))
+          # Previously attempted titles are cached; each run progresses to pending titles.
           ss_report={}
           ss_stop=False
           ss_last=0
@@ -722,7 +723,7 @@ jobs:
                   if files.get('front'):
                       alternatives.append({'region':region,'file':files['front']})
                   # Bounded extra requests, only for region variants of the verified title.
-                  for alt in regions[1:5]:
+                  for alt in regions[1:2]:
                       if ss_stop or 'box-2D' not in available[alt]: continue
                       try:
                           name=ss_store(system_id,gid,'box-2D',alt)
@@ -858,7 +859,10 @@ jobs:
           # Original soft cases differ; the actual cover spine overrides the baseline thickness.
           # Sources: https://www.neogeo-system.com/t9830-dimensions-d-une-boite-snaplock
           # https://www.bokujinsroom.net/arcade-resources/how-to-buy-neo-geo-games/authentic
-          ss_case_profiles={'ngaes':{'w':170,'h':220,'d':38,'body':'#0b0b0b','spine':'#151515','text':'#f2f2f2'},'ps2':{'w':135,'h':190,'d':14},'gb':{'w':125,'h':125,'d':25}}
+          # Reference dimensions from snug-fit box protectors; editions may differ.
+          # https://www.pacsam.ca/en/retro-game-box-protectors/
+          # https://invisibleblack.pl/wymiary-pudelek-na-gry-konsole
+          ss_case_profiles={"ngaes":{"w":170,"h":220,"d":38,"body":"#0b0b0b","spine":"#151515","text":"#f2f2f2"},"ps2":{"w":135,"h":190,"d":14},"gb":{"w":125,"h":125,"d":25},"gbc":{"w":125,"h":125,"d":23},"gba":{"w":125,"h":125,"d":23},"nes":{"w":127,"h":179,"d":24},"fc":{"w":129,"h":88,"d":22},"snes":{"w":180,"h":127,"d":32},"n64":{"w":180,"h":127,"d":32},"atari":{"w":140,"h":194,"d":23}}
           ss_geometry_platforms={'neo geo aes':'ngaes','playstation 2':'ps2'}
           ss_adaptive_ratios={}
           for key,files in ss_map.items():
@@ -867,7 +871,7 @@ jobs:
               try:
                   width,height=scan_dimensions(pathlib.Path('site')/files['spine'])
                   ratio=width/height
-                  if (.035 if platform=='playstation 2' else .05)<=ratio<=(.25 if platform=='playstation 2' else .55):
+                  if .035<=ratio<=(.25 if platform=='playstation 2' else .55):
                       ss_adaptive_ratios[key]=round(ratio,7)
               except Exception: pass
           print('Adaptive spine thickness:',{p:sum(ss_targets[k]['p'].strip().casefold()==p for k in ss_adaptive_ratios) for p in ss_geometry_platforms})
@@ -1159,6 +1163,8 @@ jobs:
           s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added"||sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
           assert s.count('t:r.t, p:r.p,')==1
           s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
+          # Display original art without crop on cardboard box faces.
+          s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes","gb","gbc","gba","nes","fc","snes","n64","atari"].includes(g.key)?"100% 100%":"contain"',1)
           p.write_text(s, encoding='utf-8')
           PY
       - uses: actions/upload-pages-artifact@v3
