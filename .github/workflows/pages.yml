@@ -793,7 +793,7 @@ jobs:
           # N64 dimensions are approximate original-box references, not protector outer dimensions.
           n64_shapes={}
           for key,g in ss_targets.items():
-              if g['p'].strip().casefold()!='nintendo 64': continue
+              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom'): continue
               entry=ss_report.get(key,{})
               meta={'region':entry.get('region') or ''}
               for face in ('front','back','spine'):
@@ -807,20 +807,30 @@ jobs:
           ss_js+='const N64_SHAPES='+json.dumps(n64_shapes,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+=r'''
           // Keep the face geometry intact; normalize the artwork inside the face only.
-          function n64Box(g,base){
+          function nintendoCartonBox(g,base){
             const key=ovrKey(g),scan=N64_SHAPES[key]||{},manual=FACE_OVR[key]||{};
             const meta={...scan,...(manual.n64meta||{})};
             const region=meta.region||"";
             const jp=region==="jp";
-            const long=jp?190:180,short=jp?137:127;
-            const portrait=Number.isFinite(meta.front)&&meta.front<.92;
-            const h=portrait?long:short,w=portrait?short:long;
+            const fc=g.key==="fc";
+            const long=fc?129:jp?190:180,short=fc?88:jp?137:127;
+            const front=Number.isFinite(meta.front)&&meta.front>0?meta.front:meta.back;
+            const ratioFront=Number.isFinite(front)&&front>=.45&&front<=2.2?front:null;
+            // Preserve the scan orientation; do not rotate an upright portrait cover.
+            const portrait=ratioFront!==null?ratioFront<1:false;
+            let h=portrait?long:short,w=portrait?short:long;
+            if(fc&&ratioFront!==null){
+              // Famicom publishers used different carton formats. Keep nominal long edge
+              // and derive the other dimension from the original front scan.
+              w=ratioFront>=1?long:Math.round(long*ratioFront*10)/10;
+              h=ratioFront>=1?Math.round(long/ratioFront*10)/10:long;
+            }
             const raw=meta.spine;
             const ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
             // A side scan can represent the long edge instead of the short edge.
             // Choose the plausible edge length closest to the standard carton depth.
-            const standard=jp?30:32;
-            const candidates=[ratio*h,ratio*w].filter(d=>d>=12&&d<=90);
+            const standard=fc?22:jp?30:32;
+            const candidates=[ratio*h,ratio*w].filter(d=>d>=10&&d<=(fc?55:90));
             const d=candidates.length?candidates.sort((a,b)=>Math.abs(a-standard)-Math.abs(b-standard))[0]:standard;
             return {...base,w,h,d:Math.round(d*10)/10};
           }
@@ -832,9 +842,8 @@ jobs:
             Object.assign(im.style,{position:"absolute",left:"50%",top:"50%",width:"100%",height:"100%",objectFit:"contain",transform:"translate(-50%,-50%)",pointerEvents:"none"});
             im.onload=()=>{
               const ratio=im.naturalWidth/im.naturalHeight;
-              const rockman=g.key==="fc"&&/^rockman\s*2(?:\b|$)/i.test(g.t);
-              const rotate=side==="spine"?ratio>1.25:rockman&&ratio<.85;
-              if(g.key==="n64"&&side!=="spine"){
+              const rotate=side==="spine"&&ratio>1.25;
+              if(side!=="spine"){
                 im.style.objectFit="contain";
                 return;
               }
@@ -944,7 +953,7 @@ jobs:
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             // AES fixed-depth comparison test; keep other platforms adaptive.
             if(g.key==="ngaes")return base;
-            if(g.key==="n64")return n64Box(g,base);
+            if(["n64","fc"].includes(g.key))return nintendoCartonBox(g,base);
             if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
@@ -1033,8 +1042,7 @@ jobs:
             }
           }
           function finishCaseFaces(front,back,g){
-            // Legacy atlas/URL front for the reported sideways Rockman 2.
-            if(g.key==="fc"&&/^rockman\s*2(?:\b|$)/i.test(g.t)&&!front.querySelector("img")){
+            if(["fc","n64"].includes(g.key)&&!front.querySelector("img")){
               const key=ovrKey(g),url=OVR[key];
               if(url&&!wrapFor(g))paintNintendoArt(front,url,g,"front",physicalCaseSpec(g));
             }
@@ -1135,7 +1143,7 @@ jobs:
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(key.startsWith("Nintendo 64|"))buildLayout();render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
           async function liveAspect(blob){
@@ -1143,7 +1151,7 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=key.startsWith("Nintendo 64|")?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1202,10 +1210,10 @@ jobs:
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
-                      if(key.startsWith("Nintendo 64|"))meta[face]=await liveAspect(b);
+                      if(/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,key.startsWith("Nintendo 64|")?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
