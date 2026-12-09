@@ -793,7 +793,7 @@ jobs:
           # N64 dimensions are approximate original-box references, not protector outer dimensions.
           n64_shapes={}
           for key,g in ss_targets.items():
-              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom','super famicom','snes','saturn','dreamcast','neo geo cd','genesis / mega drive','sega master system','sega cd','sega 32x'): continue
+              if g['p'].strip().casefold() not in ('nintendo 64','family computer / famicom','super famicom','snes','saturn','dreamcast','neo geo cd','genesis / mega drive','sega master system','sega cd','sega 32x','playstation 3','playstation 4','playstation 5'): continue
               entry=ss_report.get(key,{})
               meta={'region':entry.get('region') or ''}
               for face in ('front','back','spine'):
@@ -874,6 +874,16 @@ jobs:
             const d=depth>=6&&depth<=65?Math.round(depth*10)/10:standard;
             return {...base,w,h,d,jewel:cd,material:cd?"jewel":cardboard?"cardboard":"plastic",body:cardboard?"#292725":"#111111"};
           }
+          function bluRayCaseBox(g,base){
+            const k=ovrKey(g),meta={...(N64_SHAPES[k]||{}),...(FACE_OVR[k]?.n64meta||{})};
+            const metal=/\bsteelbook\b/i.test(g.t||"");
+            const w=metal?138:135,h=metal?172:g.key==="ps3"?171:170;
+            const raw=meta.spine,ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
+            const depth=ratio*h;
+            const d=depth>=9&&depth<=25?Math.round(depth*10)/10:14;
+            const body=metal?"#777a80":g.key==="ps3"?"#c6c9ce":"#164d9c";
+            return {...base,w,h,d,body,material:metal?"metal":"bluray"};
+          }
           function paintNintendoArt(face,url,g,side,s){
             face.replaceChildren();
             face.style.backgroundImage="none";face.style.backgroundColor=s.body;
@@ -904,6 +914,7 @@ jobs:
               if(!url)return;
               face.replaceChildren();
               if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
+              if(["ps3","ps4","ps5"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",s);return;}
               if(g.key==="ps2"){
                 face.style.background=s.body;
                 const art=document.createElement("div");
@@ -996,6 +1007,7 @@ jobs:
             if(["n64","fc","sfc","snes"].includes(g.key))return nintendoCartonBox(g,base);
             if(["saturn","dc","ngcd"].includes(g.key))return opticalCaseBox(g,base);
             if(["md","sms","segacd","s32x"].includes(g.key))return segaCaseBox(g,base);
+            if(["ps3","ps4","ps5"].includes(g.key))return bluRayCaseBox(g,base);
             if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
@@ -1079,6 +1091,7 @@ jobs:
             const m=FACE_OVR[ovrKey(g)]||{};
             for(const [face,url] of [[front,m.front],[back,m.back],[spine,m.spine]]){
               if(!url)continue;
+              if(["ps3","ps4","ps5"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)){paintNintendoArt(face,url,g,face===spine?"spine":face===front?"front":"back",physicalCaseSpec(g));continue;}
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
@@ -1088,7 +1101,7 @@ jobs:
               const key=ovrKey(g),url=OVR[key];
               if(url&&!wrapFor(g))paintNintendoArt(front,url,g,"front",physicalCaseSpec(g));
             }
-            if(physicalCaseSpec(g).material==="plastic"){front.classList.add("jewel-glass-face");back.classList.add("jewel-glass-face","jewel-glass-back");}
+            if(["plastic","bluray"].includes(physicalCaseSpec(g).material)){front.classList.add("jewel-glass-face");back.classList.add("jewel-glass-face","jewel-glass-back");}
             if(JEWEL_CASE_PLATFORMS.has(g.key)&&physicalCaseSpec(g).jewel!==false&&(!/longbox/i.test(g.t||"")||g.key==="saturn")){
               front.classList.add("jewel-glass-face");
               back.classList.add("jewel-glass-face","jewel-glass-back");
@@ -1186,7 +1199,7 @@ jobs:
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
           async function liveAspect(blob){
@@ -1194,7 +1207,7 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
@@ -1253,10 +1266,10 @@ jobs:
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
-                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key))meta[face]=await liveAspect(b);
+                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5)\|/.test(key))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
