@@ -10,7 +10,15 @@ export default {async fetch(req,env){
   if(req.headers.get("Origin")!==ORIGIN)return reply({error:"Origem não permitida"},403);
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Authorization","Vary":"Origin"}});
   if(req.method!=="GET")return reply({error:"Método inválido"},405);
-  if(!env.SEARCH_TOKEN||req.headers.get("Authorization")!=="Bearer "+env.SEARCH_TOKEN)return reply({error:"Autenticação necessária"},401);
+  const expected=typeof env.SEARCH_TOKEN==="string"?env.SEARCH_TOKEN.trim():"";
+  if(!expected)return reply({error:"Código de acesso não configurado no Worker"},503);
+  const header=req.headers.get("Authorization")||"";
+  const supplied=header.startsWith("Bearer ")?header.slice(7).trim():"";
+  if(!supplied)return reply({error:"Informe o código de acesso SEARCH_TOKEN"},401);
+  const encoder=new TextEncoder();
+  const a=await crypto.subtle.digest("SHA-256",encoder.encode(supplied));
+  const b=await crypto.subtle.digest("SHA-256",encoder.encode(expected));
+  if(!crypto.subtle.timingSafeEqual(a,b))return reply({error:"Código de acesso não corresponde ao cadastrado no Worker"},401);
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
   if(!limit.success)return reply({error:"Limite temporário de consultas"},429);
