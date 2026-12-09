@@ -790,8 +790,40 @@ jobs:
           ss_catalog={k:v.get('alternatives',[]) or ([{'region':v.get('region'),'file':v['files']['front']}] if v.get('files',{}).get('front') else []) for k,v in ss_report.items()}
           ss_js='const SS_CATALOG='+json.dumps(ss_catalog,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+='const SS_MEDIA='+json.dumps(ss_map,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
+          # N64 dimensions are approximate original-box references, not protector outer dimensions.
+          n64_shapes={}
+          for key,g in ss_targets.items():
+              if g['p'].strip().casefold()!='nintendo 64': continue
+              entry=ss_report.get(key,{})
+              meta={'region':entry.get('region') or ''}
+              for face in ('front','back','spine'):
+                  file=entry.get('files',{}).get(face)
+                  if file:
+                      try:
+                          w,h=scan_dimensions(pathlib.Path('site')/file)
+                          if w and h: meta[face]=round(w/h,6)
+                      except Exception: pass
+              n64_shapes[key]=meta
+          ss_js+='const N64_SHAPES='+json.dumps(n64_shapes,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
           ss_js+=r'''
           // Keep the face geometry intact; normalize the artwork inside the face only.
+          function n64Box(g,base){
+            const key=ovrKey(g),scan=N64_SHAPES[key]||{},manual=FACE_OVR[key]||{};
+            const meta={...scan,...(manual.n64meta||{})};
+            const region=meta.region||"";
+            const jp=region==="jp";
+            const long=jp?190:180,short=jp?137:127;
+            const portrait=Number.isFinite(meta.front)&&meta.front<.92;
+            const h=portrait?long:short,w=portrait?short:long;
+            const raw=meta.spine;
+            const ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
+            // A side scan can represent the long edge instead of the short edge.
+            // Choose the plausible edge length closest to the standard carton depth.
+            const standard=jp?30:32;
+            const candidates=[ratio*h,ratio*w].filter(d=>d>=12&&d<=90);
+            const d=candidates.length?candidates.sort((a,b)=>Math.abs(a-standard)-Math.abs(b-standard))[0]:standard;
+            return {...base,w,h,d:Math.round(d*10)/10};
+          }
           function paintNintendoArt(face,url,g,side,s){
             face.replaceChildren();
             face.style.backgroundImage="none";face.style.backgroundColor=s.body;
@@ -801,7 +833,11 @@ jobs:
             im.onload=()=>{
               const ratio=im.naturalWidth/im.naturalHeight;
               const rockman=g.key==="fc"&&/^rockman\s*2(?:\b|$)/i.test(g.t);
-              const rotate=side==="spine"?ratio>1.25:(rockman||g.key==="n64")&&ratio<.85;
+              const rotate=side==="spine"?ratio>1.25:rockman&&ratio<.85;
+              if(g.key==="n64"&&side!=="spine"){
+                im.style.objectFit="contain";
+                return;
+              }
               if(rotate){
                 const w=side==="spine"?s.d:s.w,h=s.h;
                 im.style.width=(h/w*100)+"%";im.style.height=(w/h*100)+"%";
@@ -908,6 +944,7 @@ jobs:
             const usesScan=art&&art.spine&&!OVR[key]&&(!wrapFor(g)||(art.front&&art.back));
             // AES fixed-depth comparison test; keep other platforms adaptive.
             if(g.key==="ngaes")return base;
+            if(g.key==="n64")return n64Box(g,base);
             if(profile||!["atari","ps1","nes","fc"].includes(g.key)){
               const ratio=usesScan?SS_ADAPTIVE_RATIOS[key]:null;
               return Number.isFinite(ratio)&&ratio>0?{...base,d:base.h*ratio}:base;
@@ -1093,14 +1130,22 @@ jobs:
               return data;
             }finally{URL.revokeObjectURL(url);}
           }
-          function commitLiveFaces(key,faces){
+          function commitLiveFaces(key,faces,meta=null){
               if(selected==null||ovrKey(view[selected])!==key)return false;
-              const proposed={...FACE_OVR,[key]:{...(FACE_OVR[key]||{}),...faces}};
+              const previous=FACE_OVR[key]||{};
+              const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
               localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
-              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);selected=null;select(idx);
+              const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(key.startsWith("Nintendo 64|"))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
-          async function applyLiveCover(blob,key,face="front"){return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)});}
+          async function liveAspect(blob){
+            const url=URL.createObjectURL(blob);
+            try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
+          }
+          async function applyLiveCover(blob,key,face="front",region=""){
+            const meta=key.startsWith("Nintendo 64|")?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
+            return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
+          }
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
             const key=ovrKey(view[selected]),query=coverQuery.value.trim(),system=ssPlatform.value;
@@ -1131,7 +1176,7 @@ jobs:
                 preview.addEventListener("click",async()=>{invalidate();preview.disabled=true;note.textContent="Carregando...";
                   try{const b=await (await liveRequest("/media",{system,id:game.id,kind:kind.value,region:region.value})).blob();if(seq!==liveSequence)return;blob=b;const url=URL.createObjectURL(b);liveURLs.push(url);image.src=url;image.hidden=false;use.disabled=kind.value!=="box-2D";note.textContent=use.disabled?"Encarte ou scan: apenas visualização por enquanto.":"";}catch(e){note.textContent=e.message;}finally{preview.disabled=false;}
                 });
-                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,kind.value==="box-2D"?"front":"front");}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
+                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,"front",region.value);}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
                 const assets=document.createElement("button");assets.type="button";assets.className="ui";assets.textContent="Ver assets";
                 const assetPanel=document.createElement("div");assetPanel.hidden=true;assetPanel.style.cssText="display:grid;gap:6px";
                 assets.addEventListener("click",()=>{
@@ -1145,21 +1190,22 @@ jobs:
                     const img=document.createElement("img");img.style.cssText="width:100%;max-height:160px;object-fit:contain";img.hidden=true;
                     const apply=document.createElement("button");apply.className="ui";apply.textContent="Aplicar "+labels[m.kind];apply.hidden=true;let saved;
                     btn.onclick=async()=>{btn.disabled=true;try{saved=await(await liveRequest("/media",{system,id:game.id,kind:m.kind,region:m.region})).blob();if(seq!==liveSequence)return;const u=URL.createObjectURL(saved);liveURLs.push(u);img.src=u;img.hidden=false;apply.hidden=!faces[m.kind];}catch(e){note.textContent=e.message;}finally{btn.disabled=false;}};
-                    apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind]);}catch(e){note.textContent="Não foi possível salvar.";}};line.append(btn,img,apply);assetPanel.appendChild(line);
+                    apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind],m.region);}catch(e){note.textContent="Não foi possível salvar.";}};line.append(btn,img,apply);assetPanel.appendChild(line);
                   }
                 });
                 const all=document.createElement("button");all.type="button";all.className="ui";all.textContent="Aplicar frente + lombada + verso";
                 all.onclick=async()=>{
                   if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
-                  all.disabled=true;const chosen=region.value;const staged={};
+                  all.disabled=true;const chosen=region.value;const staged={},meta={region:chosen};
                   try{
                     for(const [kind,face,label] of [["box-2D","front","frente"],["box-2D-side","spine","lombada"],["box-2D-back","back","verso"]]){
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                       staged[face]=await encodeLiveCover(b);
+                      if(key.startsWith("Nintendo 64|"))meta[face]=await liveAspect(b);
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,key.startsWith("Nintendo 64|")?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
