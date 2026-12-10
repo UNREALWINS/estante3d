@@ -1574,43 +1574,46 @@ jobs:
             const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:encoded.aspect,...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:encoded.data},meta);
           }
-          const spineUploadButton=document.createElement("button");
-          spineUploadButton.type="button";
-          spineUploadButton.className="ui";
-          spineUploadButton.textContent="Adicionar lombada";
-          const spineUploadInput=document.createElement("input");
-          spineUploadInput.type="file";
-          spineUploadInput.accept="image/*";
-          spineUploadInput.hidden=true;
-          document.getElementById("dOvrSave").after(spineUploadButton,spineUploadInput);
-          let spineUploadGame=null;
-          spineUploadButton.addEventListener("click",()=>{
-            if(selected==null)return;
-            spineUploadGame=view[selected];
-            spineUploadInput.click();
-          });
-          spineUploadInput.addEventListener("change",async()=>{
-            const file=spineUploadInput.files?.[0];
-            const game=spineUploadGame;
-            spineUploadInput.value="";
-            if(!file||!game||view[selected]!==game)return;
-            const message=document.getElementById("dOvrMsg");
-            spineUploadButton.disabled=true;
-            message.textContent="Preparando lombada…";
-            try{
-              if(await applyLiveCover(file,ovrKey(game),"spine")){
-                message.textContent="Lombada salva neste navegador.";
-              }
-            }catch(error){
-              if(view[selected]===game){
-                message.textContent=error?.name==="QuotaExceededError"
-                  ?"Sem espaço no navegador para salvar a lombada."
-                  :"Não consegui abrir ou salvar a imagem. Tente JPG, PNG ou WebP.";
-              }
-            }finally{
-              spineUploadButton.disabled=false;
-            }
-          });
+          let spineSearch=false;
+          const spineSearchButton=document.createElement("button");
+          spineSearchButton.type="button";
+          spineSearchButton.className="ui";
+          spineSearchButton.textContent="Buscar lombadas";
+          document.getElementById("dOvrSave").after(spineSearchButton);
+          function showSpineOption(container,label,load,save,isCurrent){
+            const preview=document.createElement("button");
+            const apply=document.createElement("button");
+            for(const button of [preview,apply]){button.type="button";button.className="ui";}
+            preview.textContent=label;
+            apply.textContent="Aplicar lombada";
+            apply.disabled=true;
+            const image=document.createElement("img");
+            image.alt="Prévia da lombada";
+            image.hidden=true;
+            image.style.cssText="display:block;width:auto;max-width:100%;height:130px;object-fit:contain";
+            const status=document.createElement("small");
+            let artwork;
+            preview.onclick=async()=>{
+              preview.disabled=true;apply.disabled=true;image.hidden=true;artwork=null;
+              status.textContent="Carregando…";
+              try{
+                const candidate=await load();
+                if(!isCurrent())return;
+                image.src=candidate.url;
+                await image.decode();
+                if(!isCurrent())return;
+                artwork=candidate;image.hidden=false;apply.disabled=false;status.textContent="";
+              }catch(error){if(isCurrent())status.textContent=error.message||"Imagem indisponível.";}
+              finally{preview.disabled=false;}
+            };
+            apply.onclick=async()=>{
+              if(!artwork||!isCurrent())return;
+              apply.disabled=true;
+              try{if(await save(artwork,image))document.getElementById("dOvrMsg").textContent="Lombada salva neste navegador.";}
+              catch(error){if(isCurrent()){status.textContent="Não foi possível salvar a lombada.";apply.disabled=false;}}
+            };
+            container.append(preview,image,apply,status);
+          }
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
             const key=ovrKey(view[selected]),query=coverQuery.value.trim(),system=ssPlatform.value;
@@ -1627,6 +1630,18 @@ jobs:
               for(const game of games){
                 const card=document.createElement("div");card.style.cssText="border:1px solid var(--line);border-radius:7px;padding:7px;display:flex;flex-direction:column;gap:5px;min-width:0";
                 const name=document.createElement("strong");name.textContent=game.names?.[0]||("Jogo "+game.id);card.appendChild(name);
+                if(spineSearch){
+                  const regions=[...new Set((game.media||[]).filter(m=>m.kind==="box-2D-side").map(m=>m.region))];
+                  for(const r of regions.length?regions:["br","us","eu","jp","wor"]){
+                    showSpineOption(card,"Ver lombada · "+r.toUpperCase(),async()=>{
+                      const blob=await(await liveRequest("/media",{system,id:game.id,kind:"box-2D-side",region:r})).blob();
+                      if(seq!==liveSequence)throw Error("Busca encerrada.");
+                      const url=URL.createObjectURL(blob);liveURLs.push(url);
+                      return {url,blob};
+                    },art=>applyLiveCover(art.blob,key,"spine",r),()=>seq===liveSequence);
+                  }
+                  ssLiveResults.appendChild(card);continue;
+                }
                 const region=document.createElement("select");region.className="ui";region.setAttribute("aria-label","Região");
                 const available=[...new Set((game.media||[]).filter(m=>m.kind==="box-2D"||m.kind==="box-texture"||m.kind==="box-scan").map(m=>m.region))];
                 for(const r of available.length?available:["us","jp","eu","br","wor"]){const o=document.createElement("option");o.value=r;o.textContent=r.toUpperCase();region.appendChild(o);}
@@ -1685,7 +1700,7 @@ jobs:
             const query=coverQuery.value.trim()||g.t+" "+g.p;
             const links=document.getElementById("coverSearchLinks");links.replaceChildren();
             const targets=[
-              ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+" cover box art")],
+              ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+(spineSearch?" "+g.p+" box spine":" cover box art"))],
               ["The Cover Project","https://www.google.com/search?q="+encodeURIComponent("site:thecoverproject.net "+query)],
               ["GameTDB","https://www.google.com/search?q="+encodeURIComponent("site:gametdb.com "+query)],
               ["MobyGames",ovrKey(g)==="PlayStation 5|Alone in the Dark"
@@ -1696,6 +1711,21 @@ jobs:
             for(const [name,url] of targets){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name;links.appendChild(a);}
             const candidates=document.getElementById("coverSearchCandidates");candidates.replaceChildren();
             const key=ovrKey(g),m=SS_MEDIA[key]||{},options=[];
+            if(spineSearch){
+              const field=document.createElement("input");
+              field.type="url";field.className="ui";
+              field.placeholder="Link direto da imagem da lombada";
+              field.setAttribute("aria-label",field.placeholder);
+              const entry=document.createElement("div");
+              entry.appendChild(field);candidates.appendChild(entry);
+              const isCurrent=()=>spineSearch&&selected!=null&&ovrKey(view[selected])===key&&entry.isConnected;
+              showSpineOption(entry,"Ver imagem do link",()=>{
+                const url=new URL(field.value.trim());
+                if(url.protocol!=="https:")throw Error("Use um link direto HTTPS da imagem.");
+                return {url:url.href};
+              },(art,image)=>commitLiveFaces(key,{spine:art.url},{spine:image.naturalWidth/image.naturalHeight}),isCurrent);
+              return;
+            }
             const ssOptions=SS_CATALOG[key]||[];
             for(const item of ssOptions)options.push(["ScreenScraper · "+(item.region||"").toUpperCase(),item.file]);
             if(!ssOptions.length&&m.front)options.push(["ScreenScraper",m.front]);
@@ -1710,12 +1740,20 @@ jobs:
             }
             if(!options.length){const msg=document.createElement("small");msg.textContent="Nenhuma opção local adicional. Use as fontes de pesquisa acima.";candidates.appendChild(msg);}
           }
-          coverSearchButton.addEventListener("click",()=>{
+          function openArtworkSearch(findSpine){
             if(selected==null)return;
             const g=view[selected],key=ovrKey(g);
+            if(spineSearch!==findSpine)clearLiveResults();
+            const close=spineSearch===findSpine&&coverSearchPanel.classList.contains("open");
+            spineSearch=findSpine;
             if(coverSearchKey!==key){coverSearchKey=key;coverQuery.value=g.t;ssPlatform.value=liveSystem[g.key]||"";}
-            coverSearchPanel.classList.toggle("open");if(coverSearchPanel.classList.contains("open")){updateCoverSearch();refreshLiveSystems();}
-          });
+            coverSearchPanel.classList.toggle("open",!close);
+            if(close){clearLiveResults();return;}
+            updateCoverSearch();refreshLiveSystems();
+            if(findSpine&&ssPlatform.value&&ssAccess.value.trim())ssLiveButton.click();
+          }
+          coverSearchButton.addEventListener("click",()=>openArtworkSearch(false));
+          spineSearchButton.addEventListener("click",()=>openArtworkSearch(true));
           coverQuery.addEventListener("input",updateCoverSearch);
           function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;clearLiveResults();}
           let onlyMissingCovers=false;
