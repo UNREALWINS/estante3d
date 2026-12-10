@@ -69,6 +69,9 @@ jobs:
               z.extractall('site')
           p = pathlib.Path('site/index.html')
           s = p.read_text(encoding='utf-8')
+          # Mantem a visualizacao inicial e o reset frontais, ao nivel dos olhos.
+          s, eye_level_count = re.subn(r'(\blook\s*=\s*)14\b', r'\g<1>0', s)
+          if eye_level_count < 2: raise ValueError('Configuracao da camera nao encontrada')
           prefix = 'window.__GAMES__='
           start = s.index(prefix) + len(prefix)
           old, length = json.JSONDecoder().raw_decode(s[start:])
@@ -1316,15 +1319,17 @@ jobs:
             if(!res.ok){let message="Falha na consulta ("+res.status+")";try{message=(await res.json()).error||message;}catch(_){}throw Error(message);}
             return res;
           }
-          async function encodeLiveCover(blob){
+          async function encodeLiveCover(blob,includeAspect=false){
             const url=URL.createObjectURL(blob);
             try{
               const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
-              const scale=Math.min(1,350/Math.max(im.naturalWidth,im.naturalHeight));
+              const aspect=im.naturalWidth/im.naturalHeight;
+              const scale=Math.min(1,320/Math.max(im.naturalWidth,im.naturalHeight));
               const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
               const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
-              const data=canvas.toDataURL("image/jpeg",.85);
-              return data;
+              const data=canvas.toDataURL("image/jpeg",.80);
+              canvas.width=canvas.height=1;
+              return includeAspect?{data,aspect}:data;
             }finally{URL.revokeObjectURL(url);}
           }
           function commitLiveFaces(key,faces,meta=null){
@@ -1340,8 +1345,9 @@ jobs:
             try{const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});return im.naturalWidth/im.naturalHeight;}finally{URL.revokeObjectURL(url);}
           }
           async function applyLiveCover(blob,key,face="front",region=""){
-            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:await liveAspect(blob),...(region?{region}:{})}:null;
-            return commitLiveFaces(key,{[face]:await encodeLiveCover(blob)},meta);
+            const encoded=await encodeLiveCover(blob,true);
+            const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:encoded.aspect,...(region?{region}:{})}:null;
+            return commitLiveFaces(key,{[face]:encoded.data},meta);
           }
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
@@ -1398,8 +1404,9 @@ jobs:
                     for(const [kind,face,label] of [["box-2D","front","frente"],["box-2D-side","spine","lombada"],["box-2D-back","back","verso"]]){
                       note.textContent="Baixando "+label+"...";
                       const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
-                      staged[face]=await encodeLiveCover(b);
-                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=await liveAspect(b);
+                      const encoded=await encodeLiveCover(b,true);
+                      staged[face]=encoded.data;
+                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=encoded.aspect;
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
                     if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
