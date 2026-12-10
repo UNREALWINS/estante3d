@@ -1229,6 +1229,26 @@ jobs:
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
+          // Nintendo 64 cartons print the title spine on both narrow side panels.
+          // The base model uses the second panel as a generic grey opening, so copy
+          // the fully painted spine after wrap, ScreenScraper and manual overrides.
+          function duplicateN64Spine(source,target,g){
+            if(g.key!=="n64"||!source||!target)return;
+            const copy=()=>{
+              target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));
+              for(const prop of ["background","backgroundColor","backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat"]){
+                target.style[prop]=source.style[prop];
+              }
+              if(source.dataset.spineSource)target.dataset.spineSource=source.dataset.spineSource;
+            };
+            copy();
+            // paintNintendoArt adjusts horizontal scans only after the image loads.
+            // Repeat the copy then so both side panels retain exactly the same crop.
+            for(const img of source.querySelectorAll("img")){
+              if(img.complete)requestAnimationFrame(copy);
+              else img.addEventListener("load",copy,{once:true});
+            }
+          }
           function finishCaseFaces(front,back,g){
             if(["fc","n64","sfc","snes","saturn","dc","ngcd","md","sms","segacd","s32x"].includes(g.key)&&!front.querySelector("img")){
               const key=ovrKey(g),url=OVR[key];
@@ -1254,7 +1274,7 @@ jobs:
           '''
           assert s.count('function renderFullWrap(back,spine,front,g,s,W,H,D){')==1
           s=s.replace('function renderFullWrap(back,spine,front,g,s,W,H,D){',jewel_js+'\nfunction renderFullWrap(back,spine,front,g,s,W,H,D){',1)
-          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);')]:
+          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);\n  duplicateN64Spine(spn,rear,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);\n  duplicateN64Spine(spL,spR,g);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
           # Publication timestamp reflects the generated artifact, not the visitor's clock.
