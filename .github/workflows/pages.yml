@@ -1952,6 +1952,13 @@ jobs:
           #detail .detail-back-placeholder{position:absolute;inset:0;display:grid;place-items:center;
             background:#24252a;color:#c5c7ce;font:600 12px system-ui,sans-serif;text-align:center;padding:16px}
           </style></head>''',1)
+          # Mobile Safari has a much smaller GPU-memory budget. Render fewer 3D
+          # cases and use half-resolution atlas copies on coarse-pointer devices.
+          assert s.count('  const buf = 1500;') == 1
+          s=s.replace('  const buf = 1500;', '  const buf = matchMedia("(pointer:coarse)").matches ? 620 : 1500;', 1)
+          atlas_url='el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}.jpg")`;'
+          assert s.count(atlas_url) == 1
+          s=s.replace(atlas_url, 'const mobileAtlas=matchMedia("(pointer:coarse)").matches?"-mobile":"";\n  el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}${mobileAtlas}.jpg")`;', 1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
@@ -1965,6 +1972,14 @@ jobs:
               return sum(p.stat().st_size for p in root.rglob('*') if p.is_file())
           before=total()
           print('Site before optimization:',before,'bytes')
+          # Lightweight atlas set for iPhone/iPad Safari. The percentage-based
+          # cell coordinates remain identical, while decoded GPU memory falls 75%.
+          for source in sorted((root/'covers').glob('atlas[0-9][0-9].jpg')):
+              target=source.with_name(source.stem+'-mobile.jpg')
+              with Image.open(source) as im:
+                  im=im.convert('RGB')
+                  im.resize((max(1,im.width//2),max(1,im.height//2)),Image.Resampling.LANCZOS).save(
+                      target,format='JPEG',quality=72,optimize=True,progressive=True)
           # Only generated, individually referenced scans; keep atlas geometry and logos intact.
           dirs=['screenscraper','original-fronts','ps3-full','nes-archive']
           files=[p for d in dirs for p in (root/'covers'/d).rglob('*') if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp')]
