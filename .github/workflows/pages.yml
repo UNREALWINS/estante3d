@@ -1730,6 +1730,26 @@ jobs:
           document.getElementById("btnReset").addEventListener("click",closeShelfMenu);
           '''
           s=s.replace('</body>','<script>'+shelf_menu_js+'</script></body>',1)
+          # At an angle, keep the pointer targets stationary instead of moving
+          # neighboring boxes into and out of the pointer during the animation.
+          hover_guard='function hoverDetect(e){if(e.pointerType==="touch"||selected!=null||raf)return;'
+          assert s.count(hover_guard)==1
+          s=s.replace(hover_guard,hover_guard+'\n if(stage.classList.contains("stationary-preview"))return;',1)
+          camera_anchor='  queueShelfFraming();'
+          assert s.count(camera_anchor)==1
+          s=s.replace(camera_anchor,'''  const stationaryPreview=Math.abs(peek)>=8||Math.abs(look)>=8;
+            stage.classList.toggle("stationary-preview",stationaryPreview);
+            if(stationaryPreview&&previewIdx!=null)previewClear();
+            queueShelfFraming();''',1)
+          s=s.replace('</head>', '''<style>
+          @media (hover:hover) and (pointer:fine){
+            #stage.stationary-preview:not(.dragging) .box:hover > .spine,
+            #stage.stationary-preview:not(.dragging) .box:hover > .front {
+              outline:2px solid var(--accent);
+              outline-offset:-2px;
+            }
+          }
+          </style></head>''',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
