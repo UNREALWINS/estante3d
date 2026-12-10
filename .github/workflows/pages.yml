@@ -1520,7 +1520,8 @@ jobs:
           #coverSearchPanel input{width:100%;min-width:0}
           #coverSearchCandidates button{width:78px;display:flex;flex-direction:column;gap:3px;align-items:center;white-space:normal;font-size:10px;padding:4px}
           #coverSearchCandidates img{width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px}
-          #detail .card{max-height:92dvh;overflow:auto}
+          #detail.open{overflow:auto;align-items:flex-start}
+          #detail .card{margin:auto;overflow:visible;flex-shrink:0}
           @media(max-width:600px){#shelfUpdated{font-size:9px;bottom:3px;right:6px}}
           </style>'''
           s=s.replace('</head>',cover_tools_css+'</head>',1)
