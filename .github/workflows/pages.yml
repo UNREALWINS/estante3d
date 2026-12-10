@@ -1574,6 +1574,43 @@ jobs:
             const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:encoded.aspect,...(region?{region}:{})}:null;
             return commitLiveFaces(key,{[face]:encoded.data},meta);
           }
+          const spineUploadButton=document.createElement("button");
+          spineUploadButton.type="button";
+          spineUploadButton.className="ui";
+          spineUploadButton.textContent="Adicionar lombada";
+          const spineUploadInput=document.createElement("input");
+          spineUploadInput.type="file";
+          spineUploadInput.accept="image/*";
+          spineUploadInput.hidden=true;
+          document.getElementById("dOvrSave").after(spineUploadButton,spineUploadInput);
+          let spineUploadGame=null;
+          spineUploadButton.addEventListener("click",()=>{
+            if(selected==null)return;
+            spineUploadGame=view[selected];
+            spineUploadInput.click();
+          });
+          spineUploadInput.addEventListener("change",async()=>{
+            const file=spineUploadInput.files?.[0];
+            const game=spineUploadGame;
+            spineUploadInput.value="";
+            if(!file||!game||view[selected]!==game)return;
+            const message=document.getElementById("dOvrMsg");
+            spineUploadButton.disabled=true;
+            message.textContent="Preparando lombada…";
+            try{
+              if(await applyLiveCover(file,ovrKey(game),"spine")){
+                message.textContent="Lombada salva neste navegador.";
+              }
+            }catch(error){
+              if(view[selected]===game){
+                message.textContent=error?.name==="QuotaExceededError"
+                  ?"Sem espaço no navegador para salvar a lombada."
+                  :"Não consegui abrir ou salvar a imagem. Tente JPG, PNG ou WebP.";
+              }
+            }finally{
+              spineUploadButton.disabled=false;
+            }
+          });
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
             const key=ovrKey(view[selected]),query=coverQuery.value.trim(),system=ssPlatform.value;
