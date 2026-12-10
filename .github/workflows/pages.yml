@@ -874,7 +874,9 @@ jobs:
             const us=/^(us|usa|ss)$/.test(region);
             const title=g.t||"";
             const aspect=meta.front||meta.back||0;
-            const tall=g.key==="saturn"&&(/longbox/i.test(title)||aspect>0&&aspect<.84||(!aspect&&(pal||us)));
+            const choice=g.key==="saturn"?selectedCaseFormat(g):"";
+            const detectedTall=g.key==="saturn"&&(/longbox/i.test(title)||aspect>0&&aspect<.84||(!aspect&&(pal||us)));
+            const tall=g.key==="saturn"&&choice?choice==="longbox":detectedTall;
             let w=tall?(pal?133:145):142,h=tall?(pal?205:215):125;
             let standard=tall?(pal?16:22):g.key==="dc"&&pal?21:10;
             if(g.key==="dc"&&/shenmue|code[:\s-]*veronica|project berkley/i.test(title))standard=Math.max(standard,24);
@@ -987,6 +989,8 @@ jobs:
             const depth=ratio*h,d=depth>=standard*.55&&depth<=standard*2?Math.round(depth*10)/10:standard;
             return {...base,w,h,d,body:material==="cardboard"?"#34312e":"#252525",material,jewel:material==="jewel"};
           }
+          let CASE_FORMATS={};try{CASE_FORMATS=JSON.parse(localStorage.getItem("shelf.caseFormats")||"{}");}catch(_){}
+          function selectedCaseFormat(g){return CASE_FORMATS[ovrKey(g)]||"";}
           function legacyCaseBox(g,base){
             const key=ovrKey(g),meta={...(N64_SHAPES[key]||{}),...(FACE_OVR[key]?.n64meta||{})};
             const region=String(meta.region||"").toLowerCase(),title=g.t||"";
@@ -996,7 +1000,9 @@ jobs:
             if(g.key==="ps1"){
               const pal=/^(eu|eur|pal|fr|de|es|it|uk|au)$/.test(region);
               const knownLongbox=/^(mortal kombat 3|street fighter alpha|nba jam tournament edition|fade to black)$/i.test(title.trim());
-              const tall=knownLongbox||/longbox/i.test(title)||(aspect>.45&&aspect<.8&&/^(us|usa)$/.test(region));
+              const choice=selectedCaseFormat(g);
+              const detected=knownLongbox||/longbox/i.test(title)||(aspect>.45&&aspect<.8&&/^(us|usa)$/.test(region));
+              const tall=choice?choice==="longbox":detected;
               const w=tall?145:142,h=tall?215:125,standard=tall?22:pal?17:10.4;
               const depth=ratio*h;
               const d=depth>=7&&depth<=45?Math.round(depth*10)/10:standard;
@@ -1351,6 +1357,49 @@ jobs:
           new_tilt='<input type="range" id="tilt" min="-85" max="85" step="1" value="0" aria-label="Girar estante para ver capas e contracapas">'
           assert s.count(old_tilt)==1
           s=s.replace(old_tilt,new_tilt,1)
+          # Per-game PS1/Saturn case format selector. The explicit choice is kept
+          # locally because it describes the physical edition owned by the visitor.
+          case_switch_css='''<style id="case-format-switch-style">
+          #caseFormatControl{display:none;align-items:center;justify-content:center;gap:10px;margin:10px auto 2px;padding:8px 12px;width:max-content;max-width:100%;color:var(--ink);font-size:12px;background:#ffffff08;border:1px solid var(--line);border-radius:999px;cursor:pointer;user-select:none}
+          #caseFormatControl.visible{display:flex}
+          #caseFormatControl input{position:absolute;opacity:0;pointer-events:none}
+          #caseFormatTrack{position:relative;width:42px;height:23px;flex:0 0 auto;border-radius:999px;background:#555b66;box-shadow:inset 0 0 0 1px #ffffff20;transition:.2s}
+          #caseFormatTrack::after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0008;transition:.2s}
+          #caseFormatToggle:checked+#caseFormatTrack{background:var(--accent)}
+          #caseFormatToggle:checked+#caseFormatTrack::after{transform:translateX(19px)}
+          #caseFormatToggle:focus-visible+#caseFormatTrack{outline:2px solid var(--accent);outline-offset:3px}
+          </style>'''
+          s=s.replace('</head>',case_switch_css+'</head>',1)
+          case_switch_js=r'''
+          const caseFormatControl=document.createElement("label");
+          caseFormatControl.id="caseFormatControl";
+          caseFormatControl.innerHTML='<span id="caseFormatName">Formato da caixa</span><input id="caseFormatToggle" type="checkbox" role="switch" aria-label="Alternar entre jewel case e longbox"><span id="caseFormatTrack" aria-hidden="true"></span><strong id="caseFormatValue">Jewel case</strong>';
+          document.getElementById("dChips").insertAdjacentElement("afterend",caseFormatControl);
+          const caseFormatToggle=document.getElementById("caseFormatToggle"),caseFormatValue=document.getElementById("caseFormatValue");
+          function syncCaseFormatSwitch(g){
+            const eligible=g&&(g.key==="ps1"||g.key==="saturn");
+            caseFormatControl.classList.toggle("visible",eligible);
+            if(!eligible)return;
+            const longbox=physicalCaseSpec(g).h>150;
+            caseFormatToggle.checked=longbox;
+            caseFormatValue.textContent=longbox?"Longbox":"Jewel case";
+            caseFormatToggle.setAttribute("aria-checked",String(longbox));
+          }
+          caseFormatToggle.addEventListener("change",()=>{
+            if(selected==null)return;
+            const idx=selected,g=view[idx];
+            if(g.key!=="ps1"&&g.key!=="saturn")return;
+            CASE_FORMATS={...CASE_FORMATS,[ovrKey(g)]:caseFormatToggle.checked?"longbox":"jewel"};
+            try{localStorage.setItem("shelf.caseFormats",JSON.stringify(CASE_FORMATS));}catch(_){}
+            caseFormatValue.textContent=caseFormatToggle.checked?"Longbox":"Jewel case";
+            const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}
+            buildLayout();render(true);selected=null;select(idx);
+          });
+          '''
+          assert s.count('document.getElementById("dTitle").textContent=g.t;')==1
+          s=s.replace('document.getElementById("dTitle").textContent=g.t;','document.getElementById("dTitle").textContent=g.t;\n  syncCaseFormatSwitch(g);',1)
+          assert s.count('function select(idx){')==1
+          s=s.replace('function select(idx){',case_switch_js+'\nfunction select(idx){',1)
           # Publication timestamp reflects the generated artifact, not the visitor's clock.
           from datetime import datetime
           from zoneinfo import ZoneInfo
@@ -1569,6 +1618,40 @@ jobs:
           s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
           # Display original art without crop on cardboard box faces.
           s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes"].includes(g.key)?"100% 100%":"contain"',1)
+          # Keep the existing filter and action nodes so their handlers and state survive.
+          shelf_menu_start='<select class="ui" id="fPlatform">'
+          shelf_menu_end='<button class="ui" id="btnCovers">Importar capas</button>'
+          assert s.count(shelf_menu_start)==s.count(shelf_menu_end)==1
+          s=s.replace(shelf_menu_start,'''<details id="shelfMenu">
+            <summary title="Opções da estante" aria-label="Opções da estante"><span aria-hidden="true">☰</span></summary>
+            <div class="shelfMenuPanel">
+          '''+shelf_menu_start,1)
+          s=s.replace(shelf_menu_end,shelf_menu_end+'</div></details>',1)
+          s=s.replace('</head>', '''<style>
+          header #search{min-width:0}
+          #shelfMenu{position:relative;flex:none}
+          #shelfMenu summary{display:grid;place-items:center;list-style:none;width:44px;height:44px;background:#16181e;color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:20px;cursor:pointer}
+          #shelfMenu summary::-webkit-details-marker{display:none}
+          #shelfMenu summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+          #shelfMenu .shelfMenuPanel{position:absolute;top:calc(100% + 6px);right:0;width:min(280px,calc(100vw - 24px));max-height:calc(100dvh - 76px);overflow:auto;box-sizing:border-box;display:grid;gap:6px;padding:10px;background:#16181e;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0007}
+          #shelfMenu .ui{width:100%;min-width:0;min-height:36px;text-align:left}
+          </style></head>''',1)
+          shelf_menu_js=r'''
+          const shelfMenu=document.getElementById("shelfMenu");
+          function closeShelfMenu(){shelfMenu.open=false;}
+          document.addEventListener("click",event=>{
+            if(shelfMenu.open&&!shelfMenu.contains(event.target))closeShelfMenu();
+          });
+          document.addEventListener("keydown",event=>{
+            if(event.key==="Escape"&&shelfMenu.open){
+              closeShelfMenu();
+              shelfMenu.querySelector("summary").focus();
+            }
+          });
+          document.getElementById("btnCovers").addEventListener("click",closeShelfMenu);
+          document.getElementById("btnReset").addEventListener("click",closeShelfMenu);
+          '''
+          s=s.replace('</body>','<script>'+shelf_menu_js+'</script></body>',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
