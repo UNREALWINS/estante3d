@@ -612,6 +612,18 @@ jobs:
           ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
           ss_targets=dict(sorted(ss_targets.items(),key=lambda item:item[0]))
+          # Collection titles sometimes use the exact Japanese cover name while
+          # ScreenScraper indexes the same Dreamcast release under its western or
+          # internal title. These aliases are edition-safe and stay on system 23.
+          ss_title_aliases={
+              'Dreamcast|Biohazard CODE: Veronica':['Resident Evil Code - Veronica','Biohazard CODE : Veronica'],
+              'Dreamcast|Capcom vs. SNK 2: Millionaire Fighting 2001':['Capcom Vs. Snk 2 Millionaire Fighting 2001'],
+              'Dreamcast|Capcom vs. SNK: Millennium Fight 2000':['Capcom vs. SNK Millennium Fight 2000'],
+              'Dreamcast|Marvel vs. Capcom 2: New Age of Heroes':['Marvel vs. Capcom 2 - New Age of Heroes'],
+              'Dreamcast|Street Fighter III: W Impact':['Street Fighter 3 - Double Impact','Street Fighter III : W Impact'],
+              'Dreamcast|The King of Fighters: Dream Match 1999':['King of Fighters, The - Dream Match 1999','The King of Fighters : Dream Match 1999'],
+              'Dreamcast|Virtua Fighter 3tb: Project Berkley':['Virtua Fighter 3tb','Virtua Fighter 3']
+          }
           # Previously attempted titles are cached; each run progresses to pending titles.
           ss_report={}
           ss_stop=False
@@ -674,19 +686,26 @@ jobs:
           def ss_game(g):
               system_id=ss_systems[g['p'].strip().casefold()]
               key=g['p']+'|'+g['t']
+              aliases=ss_title_aliases.get(key,[])
               token=hashlib.sha256(key.encode()).hexdigest()[:28]
               memo=ss_cache/(token+'.json')
               if memo.is_file():
                   try:
                       cached=json.loads(memo.read_text())
-                      if all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
+                      retry_alias=bool(aliases) and cached.get('status')=='no_unique_match'
+                      if not retry_alias and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
-              data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':g['t']})
-              games=data.get('jeux',[])
-              if isinstance(games,dict): games=games.get('jeu',[])
-              if isinstance(games,dict): games=[games]
-              exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and original_norm(g['t']) in ss_names(x) and str((x.get('systeme') or {}).get('id',system_id))==str(system_id)}
+              accepted={original_norm(x) for x in [g['t'],*aliases]}
+              exact={}
+              # The first alias is the narrowest query; fall back to the catalog title.
+              for query in [*(aliases[:1]),g['t']]:
+                  data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':query})
+                  games=data.get('jeux',[])
+                  if isinstance(games,dict): games=games.get('jeu',[])
+                  if isinstance(games,dict): games=[games]
+                  exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and accepted.intersection(ss_names(x)) and str((x.get('systeme') or {}).get('id',system_id))==str(system_id)}
+                  if len(exact)==1: break
               if len(exact)!=1:
                   result={'status':'no_unique_match'}
               else:
@@ -985,6 +1004,24 @@ jobs:
             const d=depth>=10&&depth<=55?Math.round(depth*10)/10:standard;
             return {...base,w,h,d,material:"cardboard"};
           }
+          // Exact physical edition profiles in this collection. Keep cases use the
+          // 135 x 190 x 14 mm Amaray standard; 2002/2004 cardboard releases use
+          // the 5.25 x 7.5 x 1 in IEMA small-box format. POD retains the period
+          // 7 x 9 x 2 in big box; Cyberpunk uses its measured Day One retail pack.
+          const PC_RETAIL_CASES={
+            "battlefield 2: complete collection":[135,190,14,"plastic"],
+            "battlefield 4":[135,190,14,"plastic"],
+            "battlefield 1942":[133.4,190.5,25.4,"cardboard"],
+            "counter strike 1 anthology":[135,190,14,"plastic"],
+            "cyberpunk 2077":[137,193,20,"cardboard"],
+            "far cry":[133.4,190.5,25.4,"cardboard"],
+            "injustice: gods among us - ultimate edition":[135,190,14,"plastic"],
+            "james cameron's avatar: the game":[135,190,14,"plastic"],
+            "the last remnant":[135,190,14,"plastic"],
+            "operation flashpoint: red river":[135,190,14,"plastic"],
+            "pod":[177.8,228.6,50.8,"cardboard"],
+            "sonic mega collection plus":[135,190,14,"plastic"]
+          };
           function specialPackageCase(g,base){
             const key=ovrKey(g),meta={...(N64_SHAPES[key]||{}),...(FACE_OVR[key]?.n64meta||{})};
             const title=g.t||"",pc=String(g.p||"").toLowerCase()==="pc"||g.key==="pc";
@@ -994,6 +1031,8 @@ jobs:
             const custom=valid(meta.width,45,650)&&valid(meta.height,45,650)&&valid(meta.depth,5,450);
             if(custom)return {...base,w:meta.width,h:meta.height,d:meta.depth,material:kind==="steelbook"?"metal":kind==="jewel"?"jewel":kind==="dvd"?"plastic":"cardboard",jewel:kind==="jewel"};
             if(kind==="steelbook")return {...base,w:138,h:172,d:14,body:"#777a80",material:"metal"};
+            const pcRetail=pc?PC_RETAIL_CASES[title.trim().toLowerCase()]:null;
+            if(pcRetail){const [w,h,d,material]=pcRetail;return {...base,w,h,d,material,jewel:material==="jewel",body:material==="cardboard"?"#34312e":"#111111"};}
             if(!pc&&kind!=="bigbox")return null;
             const big=kind==="bigbox";
             let w=big?200:135,h=big?250:190,standard=big?45:14,material=big?"cardboard":"plastic";
