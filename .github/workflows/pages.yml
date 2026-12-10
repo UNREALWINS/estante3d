@@ -624,6 +624,13 @@ jobs:
               'Dreamcast|The King of Fighters: Dream Match 1999':['King of Fighters, The - Dream Match 1999','The King of Fighters : Dream Match 1999'],
               'Dreamcast|Virtua Fighter 3tb: Project Berkley':['Virtua Fighter 3tb','Virtua Fighter 3']
           }
+          # Confirmed ScreenScraper Dreamcast records. Pinning these IDs avoids
+          # ambiguity between arcade/Naomi entries and punctuation variants.
+          ss_game_ids={
+              'Dreamcast|Capcom vs. SNK 2: Millionaire Fighting 2001':'78470',
+              'Dreamcast|Capcom vs. SNK: Millennium Fight 2000':'13565',
+              'Dreamcast|Marvel vs. Capcom 2: New Age of Heroes':'13546'
+          }
           # Previously attempted titles are cached; each run progresses to pending titles.
           ss_report={}
           ss_stop=False
@@ -687,25 +694,31 @@ jobs:
               system_id=ss_systems[g['p'].strip().casefold()]
               key=g['p']+'|'+g['t']
               aliases=ss_title_aliases.get(key,[])
+              fixed_gid=ss_game_ids.get(key)
               token=hashlib.sha256(key.encode()).hexdigest()[:28]
               memo=ss_cache/(token+'.json')
               if memo.is_file():
                   try:
                       cached=json.loads(memo.read_text())
-                      retry_alias=bool(aliases) and cached.get('status')=='no_unique_match'
-                      if not retry_alias and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
+                      retry_known=bool(aliases or fixed_gid) and cached.get('status')=='no_unique_match'
+                      if not retry_known and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
               accepted={original_norm(x) for x in [g['t'],*aliases]}
               exact={}
-              # The first alias is the narrowest query; fall back to the catalog title.
-              for query in [*(aliases[:1]),g['t']]:
-                  data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':query})
-                  games=data.get('jeux',[])
-                  if isinstance(games,dict): games=games.get('jeu',[])
-                  if isinstance(games,dict): games=[games]
-                  exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and accepted.intersection(ss_names(x)) and str((x.get('systeme') or {}).get('id',system_id))==str(system_id)}
-                  if len(exact)==1: break
+              if fixed_gid:
+                  info=ss_json('jeuInfos.php',{'systemeid':system_id,'gameid':fixed_gid})
+                  game=info.get('jeu') or {}
+                  if isinstance(game,dict): exact={fixed_gid:game}
+              else:
+                  # The first alias is the narrowest query; fall back to the catalog title.
+                  for query in [*(aliases[:1]),g['t']]:
+                      data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':query})
+                      games=data.get('jeux',[])
+                      if isinstance(games,dict): games=games.get('jeu',[])
+                      if isinstance(games,dict): games=[games]
+                      exact={str(x.get('id')):x for x in games if isinstance(x,dict) and x.get('id') and accepted.intersection(ss_names(x)) and str((x.get('systeme') or {}).get('id',system_id))==str(system_id)}
+                      if len(exact)==1: break
               if len(exact)!=1:
                   result={'status':'no_unique_match'}
               else:
