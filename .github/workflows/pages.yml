@@ -694,6 +694,7 @@ jobs:
           def ss_game(g):
               system_id=ss_systems[g['p'].strip().casefold()]
               key=g['p']+'|'+g['t']
+              required_faces=('front','spine','back')
               aliases=ss_title_aliases.get(key,[])
               fixed_gid=ss_game_ids.get(key)
               token=hashlib.sha256(key.encode()).hexdigest()[:28]
@@ -701,8 +702,10 @@ jobs:
               if memo.is_file():
                   try:
                       cached=json.loads(memo.read_text())
+                      complete=all(face in cached.get('files',{}) for face in required_faces)
                       retry_known=bool(aliases or fixed_gid) and cached.get('status')=='no_unique_match'
-                      if not retry_known and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (all(f in cached.get('files',{}) for f in ('front','spine','back')) or time.time()-memo.stat().st_mtime<7*86400): return cached
+                      retry_ps5=system_id==284 and cached.get('gameid') and not complete and not cached.get('full_box_lookup')
+                      if not (retry_known or retry_ps5) and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (complete or time.time()-memo.stat().st_mtime<7*86400): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
               accepted={original_norm(x) for x in [g['t'],*aliases]}
@@ -725,19 +728,21 @@ jobs:
               else:
                   gid,game=next(iter(exact.items()))
                   # Pick a single region per box; don't mix unrelated editions.
-                  media=game.get('medias',[])
-                  if not isinstance(media,list) or not media:
-                      info=ss_json('jeuInfos.php',{'systemeid':system_id,'gameid':gid})
-                      media=(info.get('jeu') or {}).get('medias',[])
                   kinds={'box-2D':'front','box-2D-side':'spine','box-2D-back':'back','box-texture':'texture','box-scan':'scan'}
                   available={}
-                  if isinstance(media,list):
-                      for m in media:
+                  def add_box_media(media):
+                      for m in media if isinstance(media,list) else []:
                           if not isinstance(m,dict): continue
                           kind=m.get('type')
                           region=m.get('region')
                           if kind in kinds and isinstance(region,str) and re.fullmatch(r'[a-z]{2,4}',region):
                               available.setdefault(region,set()).add(kind)
+                  add_box_media(game.get('medias'))
+                  complete_kinds={'box-2D','box-2D-side','box-2D-back'}
+                  if not fixed_gid and (not game.get('medias') or
+                      system_id==284 and not any(complete_kinds<=region_kinds for region_kinds in available.values())):
+                      info=ss_json('jeuInfos.php',{'systemeid':system_id,'gameid':gid})
+                      add_box_media((info.get('jeu') or {}).get('medias'))
                   platform=g['p'].strip().casefold()
                   region_order=['jp'] if platform=='family computer / famicom' else (['us','br','eu','wor','fr'] if platform=='nes' else (['jp','us','eu'] if platform=='neo geo aes' else ['br','us','wor','eu','jp','fr']))
                   # Prefer completeness; when tied prefer Brazilian artwork, then North American.
@@ -762,7 +767,7 @@ jobs:
                           name=ss_store(system_id,gid,'box-2D',alt)
                           if name: alternatives.append({'region':alt,'file':name})
                       except RuntimeError: break
-                  result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files,'alternatives':alternatives}
+                  result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files,'alternatives':alternatives,'full_box_lookup':True}
               if not ss_stop and result.get('status') in ('ok','no_media','no_unique_match'):
                   memo.write_text(json.dumps(result),encoding='utf-8')
               elif memo.is_file():
@@ -1515,6 +1520,8 @@ jobs:
           const loadSystems=document.createElement("button");loadSystems.type="button";loadSystems.className="ui";loadSystems.textContent="Carregar todas as plataformas";
           ssPlatform.after(loadSystems);
           const fallbackLabels={dc:"Dreamcast",saturn:"Saturn",md:"Mega Drive",sms:"Master System",gg:"Game Gear",snes:"SNES / Super Famicom",n64:"Nintendo 64",gc:"GameCube",wii:"Wii",wiiu:"Wii U",ds:"Nintendo DS",n3ds:"Nintendo 3DS",ps3:"PS3",ps4:"PS4",psp:"PSP",vita:"PS Vita",xbox:"Xbox",x360:"Xbox 360",ngcd:"Neo Geo CD",pce:"PC Engine",segacd:"Sega CD",s32x:"32X",switch:"Nintendo Switch"};
+          liveSystem.ps5="284";
+          fallbackLabels.ps5="PS5";
           for(const [k,label] of Object.entries(fallbackLabels)){if(!Array.from(ssPlatform.options).some(o=>o.value===liveSystem[k]))ssPlatform.add(new Option(label,liveSystem[k]));}
           async function refreshLiveSystems(){
             if(!ssAccess.value.trim()||liveSystemsLoaded)return;
@@ -1644,6 +1651,9 @@ jobs:
               ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+" cover box art")],
               ["The Cover Project","https://www.google.com/search?q="+encodeURIComponent("site:thecoverproject.net "+query)],
               ["GameTDB","https://www.google.com/search?q="+encodeURIComponent("site:gametdb.com "+query)],
+              ["MobyGames",ovrKey(g)==="PlayStation 5|Alone in the Dark"
+                ?"https://www.mobygames.com/game/219916/alone-in-the-dark/covers/"
+                :"https://www.mobygames.com/search/?q="+encodeURIComponent(query)],
               ["Internet Archive","https://archive.org/search?query="+encodeURIComponent(query+" cover")]
             ];
             for(const [name,url] of targets){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name;links.appendChild(a);}
@@ -1685,6 +1695,41 @@ jobs:
           s=s.replace('function select(idx){',cover_tools_js+'\nfunction select(idx){\n  resetCoverSearch();',1)
           assert s.count('(!onlyCov||hasCov(g))')==1
           s=s.replace('(!onlyCov||hasCov(g))','(!onlyCov||hasCov(g))&&(!onlyMissingCovers||!hasCov(g))',1)
+          artwork_filter=r'''
+          let onlyIncompleteArtwork=false;
+          const incompleteArtworkButton=document.createElement("button");
+          incompleteArtworkButton.type="button";
+          incompleteArtworkButton.className="ui";
+          incompleteArtworkButton.textContent="Arte incompleta";
+          incompleteArtworkButton.setAttribute("aria-pressed","false");
+          missingButton.after(incompleteArtworkButton);
+          function missingArtwork(g){
+            const key=ovrKey(g),scan=SS_MEDIA[key]||{},manual=FACE_OVR[key]||{};
+            if(wrapFor(g)?.u)return [];
+            return [
+              [hasCov(g)||manual.front,"frente"],
+              [scan.spine||manual.spine||SPINES.map[key],"lombada"],
+              [scan.back||manual.back,"verso"]
+            ].filter(([hasArt])=>!hasArt).map(([,face])=>face);
+          }
+          incompleteArtworkButton.addEventListener("click",()=>{
+            onlyIncompleteArtwork=!onlyIncompleteArtwork;
+            incompleteArtworkButton.classList.toggle("active",onlyIncompleteArtwork);
+            incompleteArtworkButton.setAttribute("aria-pressed",String(onlyIncompleteArtwork));
+            if(selected!=null)deselect();
+            applyFilters();
+          });
+          function missingArtworkLabel(g){
+            const missing=missingArtwork(g);
+            return missing.length?"Arte pendente: "+missing.join(", "):"";
+          }
+          '''
+          anchor='function select(idx){'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,artwork_filter+'\n'+anchor,1)
+          s=s.replace('(!onlyMissingCovers||!hasCov(g))','(!onlyMissingCovers||!hasCov(g))&&(!onlyIncompleteArtwork||missingArtwork(g).length>0)',1)
+          s=s.replace('spineSourceLabel(g), g.y', 'spineSourceLabel(g), missingArtworkLabel(g), g.y',1)
+          s=s.replace('</head>','<style>@media(prefers-reduced-motion:no-preference){#camera{transition:top 140ms ease-out}}</style></head>',1)
           # Standard detail size; addition order is CSV insertion order, not an invented date.
           s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
           assert s.count('if(sort==="year")')==1
