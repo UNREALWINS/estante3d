@@ -1967,7 +1967,49 @@ jobs:
           s=s.replace(atlas_url, 'const mobileAtlas=matchMedia("(pointer:coarse)").matches?"-mobile":"";\n  el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}${mobileAtlas}.jpg")`;')
           s=s.replace('</head>','''<style>
           @media (pointer:coarse){#shelf .box{will-change:auto;transition-duration:.12s}}
+          .stretch-art .front,.stretch-art .spine,.stretch-art .cf,
+          .stretch-art .art,.stretch-art .spine-paper{background-size:100% 100%!important}
+          .stretch-art img{object-fit:fill!important}
+          #stretchCategory,#stretchToggle{width:100%}
           </style></head>''',1)
+          # Cap mobile virtualization by item count as well as physical width.
+          # Thin PS2 spines previously mounted dozens of cases in one viewport.
+          render_loop='  const need=new Set();\n  for(const L of layout){\n    if(Math.abs(L.x - wantX) < buf){ need.add(L.idx); if(!pool.has(L.idx)) makeBox(L); }\n  }'
+          mobile_render_loop='  const need=new Set();\n  const mobileWindow=matchMedia("(pointer:coarse)").matches;\n  const focusIndex=mobileWindow?nearest(wantX):-1;\n  for(const L of layout){\n    const wanted=mobileWindow?Math.abs(L.idx-focusIndex)<=10:Math.abs(L.x-wantX)<buf;\n    if(wanted){need.add(L.idx);if(!pool.has(L.idx))makeBox(L);}\n  }'
+          s=s.replace(render_loop,mobile_render_loop)
+          stretch_js=r'''
+          let STRETCH_CATEGORIES=new Set();
+          try{STRETCH_CATEGORIES=new Set(JSON.parse(localStorage.getItem("shelf.stretch.categories")||"[]"));}catch(_){}
+          function categoryStretch(g){return !!g&&STRETCH_CATEGORIES.has(g.key);}
+          function alignJewelFront(front,g){
+            const spec=physicalCaseSpec(g);
+            const jewel=(spec.jewel===true||JEWEL_CASE_PLATFORMS.has(g.key))&&spec.jewel!==false&&!/longbox/i.test(g.t||"");
+            if(!jewel||!front)return;
+            const side=Math.min(parseFloat(front.style.width)||0,parseFloat(front.style.height)||0);
+            if(!side)return;
+            const art=front.querySelector(":scope > .art");
+            if(art)Object.assign(art.style,{left:"auto",right:"0",top:"50%",bottom:"auto",width:side+"px",height:side+"px",transform:"translateY(-50%)"});
+            for(const img of front.querySelectorAll(":scope > img"))Object.assign(img.style,{left:"auto",right:"0",top:"50%",width:side+"px",height:side+"px",transform:"translateY(-50%)"});
+            if(front.style.backgroundImage&&front.style.backgroundImage!=="none"){
+              const layer=document.createElement("div");layer.className="jewel-front-square";
+              Object.assign(layer.style,{position:"absolute",right:"0",top:"50%",width:side+"px",height:side+"px",transform:"translateY(-50%)",backgroundImage:front.style.backgroundImage,backgroundSize:categoryStretch(g)?"100% 100%":front.style.backgroundSize||"contain",backgroundPosition:"center",backgroundRepeat:"no-repeat"});
+              front.style.backgroundImage="none";front.prepend(layer);
+            }
+          }
+          '''
+          s=s.replace('function makeBox(L){',stretch_js+'\nfunction makeBox(L){',1)
+          s=s.replace('  box.append(rear,back,cover,top,bot,spn);','  if(categoryStretch(game))box.classList.add("stretch-art");\n  alignJewelFront(cover,game);\n  box.append(rear,back,cover,top,bot,spn);',1)
+          s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  if(categoryStretch(g))cube.classList.add("stretch-art");\n  alignJewelFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);',1)
+          stretch_controls=r'''
+          const stretchCategory=document.createElement("select");stretchCategory.id="stretchCategory";stretchCategory.className="ui";stretchCategory.setAttribute("aria-label","Plataforma para esticar artes");
+          for(const option of document.getElementById("fPlatform").options){if(!option.value)continue;const copy=option.cloneNode(true);stretchCategory.appendChild(copy);}
+          const stretchToggle=document.createElement("button");stretchToggle.id="stretchToggle";stretchToggle.className="ui";stretchToggle.type="button";
+          function syncStretchControl(){const key=stretchCategory.value,on=STRETCH_CATEGORIES.has(key);stretchToggle.textContent=(on?"✓ ":"")+"Esticar frente, verso e lombadas";stretchToggle.classList.toggle("active",on);stretchToggle.setAttribute("aria-pressed",String(on));}
+          stretchCategory.addEventListener("change",syncStretchControl);
+          stretchToggle.addEventListener("click",()=>{const key=stretchCategory.value;if(!key)return;STRETCH_CATEGORIES.has(key)?STRETCH_CATEGORIES.delete(key):STRETCH_CATEGORIES.add(key);try{localStorage.setItem("shelf.stretch.categories",JSON.stringify([...STRETCH_CATEGORIES]));}catch(_){}if(selected!=null)deselect();for(const [,el] of pool)el.remove();pool.clear();render(true);syncStretchControl();});
+          document.getElementById("fPlatform").insertAdjacentElement("afterend",stretchCategory);stretchCategory.insertAdjacentElement("afterend",stretchToggle);syncStretchControl();
+          '''
+          s=s.replace('</body>','<script>'+stretch_controls+'</script></body>',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
