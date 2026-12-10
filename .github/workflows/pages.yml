@@ -1750,6 +1750,35 @@ jobs:
             }
           }
           </style></head>''',1)
+          # Open the detail card only after the clicked shelf box has moved.
+          reveal_start='  flipFront(idx);\n  buildCube(g,s,document.getElementById("dCover"));'
+          reveal_end='  document.getElementById("detail").classList.add("open");\n}'
+          assert s.count(reveal_start)==s.count(reveal_end)==1
+          s=s.replace(reveal_start,'''  const detail=document.getElementById("detail");
+            const box=pool.get(idx);
+            flipFront(idx);
+            const showDetail=()=>{
+              if(selected!==idx||view[idx]!==g)return;
+              if(box&&!box.isConnected&&!detail.classList.contains("open")){deselect();return;}
+              detail.classList.add("open");
+              buildCube(g,s,document.getElementById("dCover"));''',1)
+          s=s.replace(reveal_end,'''  };
+            if(detail.classList.contains("open")||!box||matchMedia("(prefers-reduced-motion: reduce)").matches){
+              showDetail();
+            }else{
+              detailRevealTimer=setTimeout(showDetail,420);
+            }
+          }''',1)
+          s=s.replace('function select(idx){','let detailRevealTimer=0;\nfunction select(idx){\n  clearTimeout(detailRevealTimer);',1)
+          s=s.replace('function deselect(){','function deselect(){ clearTimeout(detailRevealTimer);',1)
+          # Lift toward the camera and counter the shelf's horizontal rotation.
+          lift='el.style.transform='+chr(96)+'translateZ(320px) translateY('+chr(36)+'{-H*0.16}px) rotateY(-90deg) scale(1.12)'+chr(96)+';'
+          assert s.count(lift)==1
+          s=s.replace(lift,'''const angle=selected===idx?peek:0;
+            const radians=angle*Math.PI/180;
+            const travel=selected===idx?390:320;
+            el.style.transform="translate3d("+(-travel*Math.sin(radians))+"px,"+(-H*.16)+"px,"+
+              (travel*Math.cos(radians))+"px) rotateY("+(-90-angle)+"deg) scale(1.12)";''',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
