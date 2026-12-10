@@ -610,8 +610,9 @@ jobs:
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
           ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
+          ss_systems["playstation 5"]=284
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
-          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:item[0]))
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:(item[1]['p'].strip().casefold()!='playstation 5',item[0])))
           # Collection titles sometimes use the exact Japanese cover name while
           # ScreenScraper indexes the same Dreamcast release under its western or
           # internal title. These aliases are edition-safe and stay on system 23.
@@ -818,6 +819,9 @@ jobs:
               statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
               print('ScreenScraper '+platform+':',sum(k in ss_map for k in targets),'/',len(targets),'unique titles; statuses:',statuses)
               print('ScreenScraper '+platform+' media:',{face:sum(face in ss_map.get(k,{}) for k in targets) for face in ('front','spine','back','texture','scan')})
+              if platform.casefold()=='playstation 5':
+                  complete=sum(all(face in ss_map.get(k,{}) for face in ('front','spine','back')) for k in targets)
+                  print('ScreenScraper PS5 complete (front, spine, back):',complete,'/',len(targets))
               print('ScreenScraper '+platform+' unmatched:',[ss_targets[k]['t'] for k in targets if ss_report.get(k,{}).get('status')=='no_unique_match'])
           ss_catalog={k:v.get('alternatives',[]) or ([{'region':v.get('region'),'file':v['files']['front']}] if v.get('files',{}).get('front') else []) for k,v in ss_report.items()}
           ss_js='const SS_CATALOG='+json.dumps(ss_catalog,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
