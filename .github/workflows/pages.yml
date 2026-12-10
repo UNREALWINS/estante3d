@@ -612,12 +612,19 @@ jobs:
           ss_cache.mkdir(parents=True,exist_ok=True)
           ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
           ss_systems["playstation 5"]=284
+          priority_nintendo={'nes','family computer / famicom','family computer disk system'}
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
-          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:(item[1]['p'].strip().casefold()!='playstation 5',item[0])))
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:(
+              0 if item[1]['p'].strip().casefold() in priority_nintendo else 1 if item[0].startswith('PlayStation 5|') else 2,item[0])))
           # Collection titles sometimes use the exact Japanese cover name while
           # ScreenScraper indexes the same Dreamcast release under its western or
           # internal title. These aliases are edition-safe and stay on system 23.
           ss_title_aliases={
+              'Family Computer / Famicom|Dragon Ball':['Dragon Ball: Shenron no Nazo'],
+              'Family Computer / Famicom|Dragon Ball 3: Goku Den':['Dragon Ball 3: Gokuu Den'],
+              'Family Computer / Famicom|Rockman 2':['Mega Man 2','Rockman 2: Dr. Wily no Nazo'],
+              'Family Computer Disk System|Zelda no Densetsu':['The Legend of Zelda','Zelda no Densetsu: The Hyrule Fantasy'],
+              'NES|Super Mario Bros. / Duckhunt':['Super Mario Bros. + Duck Hunt','Super Mario Bros. / Duck Hunt'],
               'Dreamcast|Biohazard CODE: Veronica':['Resident Evil Code - Veronica','Biohazard CODE : Veronica'],
               'Dreamcast|Capcom vs. SNK 2: Millionaire Fighting 2001':['Capcom Vs. Snk 2 Millionaire Fighting 2001'],
               'Dreamcast|Capcom vs. SNK: Millennium Fight 2000':['Capcom vs. SNK Millennium Fight 2000'],
@@ -702,7 +709,8 @@ jobs:
               return name
           # Cache only sanitized public artwork paths; never API URLs or credentials.
           def ss_game(g):
-              system_id=ss_systems[g['p'].strip().casefold()]
+              platform=g['p'].strip().casefold()
+              system_id=ss_systems[platform]
               key=g['p']+'|'+g['t']
               required_faces=('front','spine','back')
               aliases=ss_title_aliases.get(key,[])
@@ -715,7 +723,8 @@ jobs:
                       complete=all(face in cached.get('files',{}) for face in required_faces)
                       retry_known=bool(aliases or fixed_gid) and cached.get('status')=='no_unique_match'
                       retry_ps5=system_id==284 and cached.get('gameid') and not complete and not cached.get('full_box_lookup')
-                      if not (retry_known or retry_ps5) and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (complete or time.time()-memo.stat().st_mtime<7*86400): return cached
+                      retry_nintendo=platform in priority_nintendo and not complete and not cached.get('nintendo_box_review')
+                      if not (retry_known or retry_ps5 or retry_nintendo) and all((ss_cache/x).is_file() for x in cached.get('files',{}).values()) and (complete or time.time()-memo.stat().st_mtime<7*86400): return cached
                   except Exception: pass
               if ss_stop: return {'status':'paused'}
               accepted={original_norm(x) for x in [g['t'],*aliases]}
@@ -726,7 +735,7 @@ jobs:
                   if isinstance(game,dict): exact={fixed_gid:game}
               else:
                   # The first alias is the narrowest query; fall back to the catalog title.
-                  for query in [*(aliases[:1]),g['t']]:
+                  for query in dict.fromkeys([g['t'],*aliases]):
                       data=ss_json('jeuRecherche.php',{'systemeid':system_id,'recherche':query})
                       games=data.get('jeux',[])
                       if isinstance(games,dict): games=games.get('jeu',[])
@@ -750,13 +759,13 @@ jobs:
                   add_box_media(game.get('medias'))
                   complete_kinds={'box-2D','box-2D-side','box-2D-back'}
                   if not fixed_gid and (not game.get('medias') or
-                      system_id==284 and not any(complete_kinds<=region_kinds for region_kinds in available.values())):
+                      (system_id==284 or platform in priority_nintendo) and not any(complete_kinds<=region_kinds for region_kinds in available.values())):
                       info=ss_json('jeuInfos.php',{'systemeid':system_id,'gameid':gid})
                       add_box_media((info.get('jeu') or {}).get('medias'))
-                  platform=g['p'].strip().casefold()
-                  region_order=['jp'] if platform=='family computer / famicom' else (['us','br','eu','wor','fr'] if platform=='nes' else (['jp','us','eu'] if platform=='neo geo aes' else ['br','us','wor','eu','jp','fr']))
+                  japanese_box=platform in ('family computer / famicom','family computer disk system')
+                  region_order=['jp'] if japanese_box else (['us','br','eu','wor','fr'] if platform=='nes' else (['jp','us','eu'] if platform=='neo geo aes' else ['br','us','wor','eu','jp','fr']))
                   # Prefer completeness; when tied prefer Brazilian artwork, then North American.
-                  regions=sorted((x for x in available if (platform!='family computer / famicom' or x=='jp') and (platform!='nes' or x not in ('jp','kr','cn','tw','asi')) and (platform!='neo geo aes' or x in ('jp','us','eu')) and ('box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x])), key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
+                  regions=sorted((x for x in available if (not japanese_box or x=='jp') and (platform!='nes' or x not in ('jp','kr','cn','tw','asi')) and (platform!='neo geo aes' or x in ('jp','us','eu')) and ('box-2D' in available[x] or 'box-texture' in available[x] or 'box-scan' in available[x])), key=lambda x:(-sum(k in available[x] for k in ('box-2D','box-2D-side','box-2D-back')),region_order.index(x) if x in region_order else len(region_order),x))
                   files={}
                   region=regions[0] if regions else None
                   if region:
@@ -779,6 +788,7 @@ jobs:
                       except RuntimeError: break
                   result={'status':'ok' if files else 'no_media','gameid':gid,'region':region,'files':files,'alternatives':alternatives,'full_box_lookup':True}
               if not ss_stop and result.get('status') in ('ok','no_media','no_unique_match'):
+                  if platform in priority_nintendo: result['nintendo_box_review']=True
                   memo.write_text(json.dumps(result),encoding='utf-8')
               elif memo.is_file():
                   try: return json.loads(memo.read_text())
@@ -992,7 +1002,7 @@ jobs:
               "game boy":[125,125,25,"cardboard"],"game boy color":[125,125,23,"cardboard"],
               "game boy advance":[125,125,23,"cardboard"],"game gear":[130,180,25,"cardboard"],
               "neo geo pocket color":[105,130,25,"cardboard"],"pc engine":[142,125,10,"jewel"],
-              "family computer disk system":[80,105,12,"plastic"],"commodore 64":[135,190,25,"cardboard"],
+              "family computer disk system":[88,98,9.5,"plastic"],"commodore 64":[135,190,25,"cardboard"],
               "n-gage":[105,135,15,"plastic"],"game & watch":[170,100,30,"cardboard"],
               "leapster":[135,190,25,"cardboard"],"neo geo mvs":[160,210,40,"cardboard"]
             };
@@ -1008,7 +1018,7 @@ jobs:
               h=aspect>=1?Math.round(long/aspect*10)/10:long;
             }
             const raw=meta.spine,ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
-            const depth=ratio*h,d=depth>=standard*.55&&depth<=standard*2?Math.round(depth*10)/10:standard;
+            const depth=ratio*h,d=g.key!=="fds"&&depth>=standard*.55&&depth<=standard*2?Math.round(depth*10)/10:standard;
             return {...base,w,h,d,body:material==="cardboard"?"#34312e":"#252525",material,jewel:material==="jewel"};
           }
           let CASE_FORMATS={};try{CASE_FORMATS=JSON.parse(localStorage.getItem("shelf.caseFormats")||"{}");}catch(_){}
@@ -1535,6 +1545,8 @@ jobs:
           const fallbackLabels={dc:"Dreamcast",saturn:"Saturn",md:"Mega Drive",sms:"Master System",gg:"Game Gear",snes:"SNES / Super Famicom",n64:"Nintendo 64",gc:"GameCube",wii:"Wii",wiiu:"Wii U",ds:"Nintendo DS",n3ds:"Nintendo 3DS",ps3:"PS3",ps4:"PS4",psp:"PSP",vita:"PS Vita",xbox:"Xbox",x360:"Xbox 360",ngcd:"Neo Geo CD",pce:"PC Engine",segacd:"Sega CD",s32x:"32X",switch:"Nintendo Switch"};
           liveSystem.ps5="284";
           fallbackLabels.ps5="PS5";
+          liveSystem.fds="106";
+          fallbackLabels.fds="Famicom Disk System";
           for(const [k,label] of Object.entries(fallbackLabels)){if(!Array.from(ssPlatform.options).some(o=>o.value===liveSystem[k]))ssPlatform.add(new Option(label,liveSystem[k]));}
           async function refreshLiveSystems(){
             if(!ssAccess.value.trim()||liveSystemsLoaded)return;
