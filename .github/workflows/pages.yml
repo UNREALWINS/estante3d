@@ -995,7 +995,8 @@ jobs:
             if(g.key==="ngaes")return {...base,w:170,h:220,d:38,material:"plastic"};
             if(g.key==="ps1"){
               const pal=/^(eu|eur|pal|fr|de|es|it|uk|au)$/.test(region);
-              const tall=/longbox/i.test(title)||(aspect>.45&&aspect<.8&&/^(us|usa)$/.test(region));
+              const knownLongbox=/^(mortal kombat 3|street fighter alpha|nba jam tournament edition|fade to black)$/i.test(title.trim());
+              const tall=knownLongbox||/longbox/i.test(title)||(aspect>.45&&aspect<.8&&/^(us|usa)$/.test(region));
               const w=tall?145:142,h=tall?215:125,standard=tall?22:pal?17:10.4;
               const depth=ratio*h;
               const d=depth>=7&&depth<=45?Math.round(depth*10)/10:standard;
@@ -1289,11 +1290,19 @@ jobs:
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
-          // Cardboard boxes print the title spine on both narrow side panels.
-          // Copy the fully painted source after wrap, ScreenScraper and manual
-          // overrides so crop, rotation, scale and position remain identical.
-          function duplicateBoxSpine(source,target,g){
-            if(!source||!target||physicalCaseSpec(g).material!=="cardboard")return;
+          // Cardboard boxes and CD jewel cases expose two narrow side panels.
+          // Preserve a distinct second CD spine when available; otherwise copy
+          // the painted source with identical crop, rotation, scale and position.
+          function finishSecondSpine(source,target,g){
+            if(!source||!target)return;
+            const spec=physicalCaseSpec(g),key=ovrKey(g);
+            const cardboard=spec.material==="cardboard";
+            const cd=spec.jewel===true||(JEWEL_CASE_PLATFORMS.has(g.key)&&spec.jewel!==false);
+            if(!cardboard&&!cd)return;
+            // Some jewel-case rear inlays have a distinct second spine. Keep a
+            // dedicated slot for it; when unavailable, repeat the official spine.
+            const alternate=(FACE_OVR[key]||{}).spine2||(SS_MEDIA[key]||{}).spine2;
+            if(cd&&alternate){paintNintendoArt(target,alternate,g,"spine",spec);target.dataset.spineSource="scan";return;}
             const copy=()=>{
               target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));
               for(const prop of ["background","backgroundColor","backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat"]){
@@ -1334,9 +1343,14 @@ jobs:
           '''
           assert s.count('function renderFullWrap(back,spine,front,g,s,W,H,D){')==1
           s=s.replace('function renderFullWrap(back,spine,front,g,s,W,H,D){',jewel_js+'\nfunction renderFullWrap(back,spine,front,g,s,W,H,D){',1)
-          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);\n  duplicateBoxSpine(spn,rear,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);\n  duplicateBoxSpine(spL,spR,g);')]:
+          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);\n  finishSecondSpine(spn,rear,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);\n  finishSecondSpine(spL,spR,g);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
+          # Bottom rotation control: both directions expose covers and back covers.
+          old_tilt='<input type="range" id="tilt" min="0" max="60" value="0">'
+          new_tilt='<input type="range" id="tilt" min="-85" max="85" step="1" value="0" aria-label="Girar estante para ver capas e contracapas">'
+          assert s.count(old_tilt)==1
+          s=s.replace(old_tilt,new_tilt,1)
           # Publication timestamp reflects the generated artifact, not the visitor's clock.
           from datetime import datetime
           from zoneinfo import ZoneInfo
