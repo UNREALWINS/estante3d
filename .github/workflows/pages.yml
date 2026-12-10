@@ -1958,6 +1958,11 @@ jobs:
           mobile_buffer='const buf = matchMedia("(pointer:coarse)").matches ? Math.max(260,window.innerWidth/(2*Math.min(shelfZoom,displayedZoom))+100) : Math.max(950,window.innerWidth/(2*Math.min(shelfZoom,displayedZoom))+650);'
           s=s.replace(desktop_buffer,mobile_buffer)
           s=s.replace('if(!cancelled&&Math.abs(v)>.08)coast(v);else snap();','if(!cancelled&&Math.abs(v)>.08&&!matchMedia("(pointer:coarse)").matches)coast(v);else snap();')
+          move_render='applyCamera();render(false);}\nfunction stopMotion()'
+          deferred_render='applyCamera();if(!matchMedia("(pointer:coarse)").matches||(!drag&&!raf))render(false);}\nfunction stopMotion()'
+          s=s.replace(move_render,deferred_render)
+          s=s.replace('else{raf=0;shelf.style.transition="";}}raf=requestAnimationFrame(frame);}',
+                      'else{raf=0;shelf.style.transition="";if(matchMedia("(pointer:coarse)").matches)render(false);}}raf=requestAnimationFrame(frame);}')
           atlas_url='el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}.jpg")`;'
           s=s.replace(atlas_url, 'const mobileAtlas=matchMedia("(pointer:coarse)").matches?"-mobile":"";\n  el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}${mobileAtlas}.jpg")`;')
           s=s.replace('</head>','''<style>
