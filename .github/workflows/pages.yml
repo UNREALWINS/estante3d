@@ -69,9 +69,6 @@ jobs:
               z.extractall('site')
           p = pathlib.Path('site/index.html')
           s = p.read_text(encoding='utf-8')
-          # Mantem a visualizacao inicial e o reset frontais, ao nivel dos olhos.
-          s, eye_level_count = re.subn(r'(\blook\s*=\s*)14\b', r'\g<1>0', s)
-          if eye_level_count < 2: raise ValueError('Configuracao da camera nao encontrada')
           prefix = 'window.__GAMES__='
           start = s.index(prefix) + len(prefix)
           old, length = json.JSONDecoder().raw_decode(s[start:])
