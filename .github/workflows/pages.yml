@@ -1700,7 +1700,7 @@ jobs:
             const query=coverQuery.value.trim()||g.t+" "+g.p;
             const links=document.getElementById("coverSearchLinks");links.replaceChildren();
             const targets=[
-              ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query+(spineSearch?" "+g.p+" box spine":" cover box art"))],
+              ["Google Imagens","https://www.google.com/search?tbm=isch&q="+encodeURIComponent(spineSearch?g.t+" spine":query+" cover box art")],
               ["The Cover Project","https://www.google.com/search?q="+encodeURIComponent("site:thecoverproject.net "+query)],
               ["GameTDB","https://www.google.com/search?q="+encodeURIComponent("site:gametdb.com "+query)],
               ["MobyGames",ovrKey(g)==="PlayStation 5|Alone in the Dark"
@@ -1711,21 +1711,7 @@ jobs:
             for(const [name,url] of targets){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name;links.appendChild(a);}
             const candidates=document.getElementById("coverSearchCandidates");candidates.replaceChildren();
             const key=ovrKey(g),m=SS_MEDIA[key]||{},options=[];
-            if(spineSearch){
-              const field=document.createElement("input");
-              field.type="url";field.className="ui";
-              field.placeholder="Link direto da imagem da lombada";
-              field.setAttribute("aria-label",field.placeholder);
-              const entry=document.createElement("div");
-              entry.appendChild(field);candidates.appendChild(entry);
-              const isCurrent=()=>spineSearch&&selected!=null&&ovrKey(view[selected])===key&&entry.isConnected;
-              showSpineOption(entry,"Ver imagem do link",()=>{
-                const url=new URL(field.value.trim());
-                if(url.protocol!=="https:")throw Error("Use um link direto HTTPS da imagem.");
-                return {url:url.href};
-              },(art,image)=>commitLiveFaces(key,{spine:art.url},{spine:image.naturalWidth/image.naturalHeight}),isCurrent);
-              return;
-            }
+            if(spineSearch)return;
             const ssOptions=SS_CATALOG[key]||[];
             for(const item of ssOptions)options.push(["ScreenScraper · "+(item.region||"").toUpperCase(),item.file]);
             if(!ssOptions.length&&m.front)options.push(["ScreenScraper",m.front]);
@@ -1899,6 +1885,22 @@ jobs:
             const travel=selected===idx?390:320;
             el.style.transform="translate3d("+(-travel*Math.sin(radians))+"px,"+(-H*.16)+"px,"+
               (travel*Math.cos(radians))+"px) rotateY("+(-90-angle)+"deg) scale(1.12)";''',1)
+          # The back face only gets placeholder styling when no real artwork replaced it.
+          back_placeholder='back.appendChild(ph(g,s,true));'
+          assert s.count(back_placeholder)==1
+          s=s.replace(back_placeholder,'''const placeholder=document.createElement("div");
+              placeholder.className="detail-back-placeholder";
+              placeholder.textContent="Verso indisponível";
+              back.appendChild(placeholder);''',1)
+          assert s.count('  cube.append(back,spL,spR,top,bot,front);')==1
+          s=s.replace('  cube.append(back,spL,spR,top,bot,front);','''  if(back.querySelector(".detail-back-placeholder")&&!back.style.backgroundImage){
+              back.style.backgroundColor="#24252a";
+            }
+            cube.append(back,spL,spR,top,bot,front);''',1)
+          s=s.replace('</head>','''<style>
+          #detail .detail-back-placeholder{position:absolute;inset:0;display:grid;place-items:center;
+            background:#24252a;color:#c5c7ce;font:600 12px system-ui,sans-serif;text-align:center;padding:16px}
+          </style></head>''',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
