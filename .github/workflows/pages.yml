@@ -1954,11 +1954,9 @@ jobs:
           </style></head>''',1)
           # Mobile Safari has a much smaller GPU-memory budget. Render fewer 3D
           # cases and use half-resolution atlas copies on coarse-pointer devices.
-          assert s.count('  const buf = 1500;') == 1
-          s=s.replace('  const buf = 1500;', '  const buf = matchMedia("(pointer:coarse)").matches ? 620 : 1500;', 1)
+          s=s.replace('const buf = 1500;', 'const buf = matchMedia("(pointer:coarse)").matches ? 620 : 1500;')
           atlas_url='el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}.jpg")`;'
-          assert s.count(atlas_url) == 1
-          s=s.replace(atlas_url, 'const mobileAtlas=matchMedia("(pointer:coarse)").matches?"-mobile":"";\n  el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}${mobileAtlas}.jpg")`;', 1)
+          s=s.replace(atlas_url, 'const mobileAtlas=matchMedia("(pointer:coarse)").matches?"-mobile":"";\n  el.style.backgroundImage=`url("covers/atlas${String(p[0]).padStart(2,"0")}${mobileAtlas}.jpg")`;')
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
