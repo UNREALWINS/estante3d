@@ -59,6 +59,7 @@ jobs:
           SS_USER: ${{ secrets.SS_USER }}
           SS_PASSWORD: ${{ secrets.SS_PASSWORD }}
         run: |
+          python -m pip install --quiet Pillow
           python - <<'PY'
           import csv, io, json, os, pathlib, re, urllib.request, zipfile
           with zipfile.ZipFile('estante-site.zip') as z:
@@ -677,11 +678,20 @@ jobs:
               if isinstance(names,list): out.extend(n.get('text','') for n in names if isinstance(n,dict))
               elif isinstance(names,dict): out.extend(v for v in names.values() if isinstance(v,str))
               return {original_norm(x) for x in out if isinstance(x,str) and x}
+          from PIL import Image
+          def is_green_placeholder(source):
+              try:
+                  with Image.open(source) as image:
+                      sample=image.convert('RGB').resize((32,32),Image.Resampling.BOX)
+                      return sum(r<=48 and g>=220 and b<=48 for r,g,b in sample.getdata())>=1014
+              except OSError:
+                  return False
           def ss_store(system_id,gid,kind,region):
               raw=ss_request('mediaJeu.php',{'systemeid':system_id,'jeuid':gid,'media':kind+'('+region+')','maxheight':1400,'maxwidth':2400})
               if raw.startswith(bytes.fromhex('89504e470d0a1a0a')): ext='.png'
               elif raw.startswith(bytes.fromhex('ffd8ff')): ext='.jpg'
               else: return None
+              if is_green_placeholder(io.BytesIO(raw)): return None
               name=hashlib.sha256(raw).hexdigest()[:28]+ext
               path=ss_cache/name
               path.write_bytes(raw)
@@ -802,6 +812,9 @@ jobs:
                   except RuntimeError as e: result={'status':str(e) if re.fullmatch(r'HTTP_\d+|network_error|quota_or_stop',str(e)) else 'request_failed'}
                   except Exception: result={'status':'response_error'}
                   if result.get('files'):
+                      result={**result,'files':{face:name for face,name in result['files'].items()
+                          if not is_green_placeholder(ss_cache/name)}}
+                      if not result['files']: result['status']='no_media'
                       result={**result,'files':{k:'covers/screenscraper/'+v for k,v in result['files'].items()}}
                       for file in result['files'].values():
                           name=pathlib.Path(file).name
@@ -809,7 +822,7 @@ jobs:
                   alternatives=[]
                   for item in result.get('alternatives',[]):
                       name=pathlib.Path(item['file']).name
-                      if (ss_cache/name).is_file():
+                      if (ss_cache/name).is_file() and not is_green_placeholder(ss_cache/name):
                           shutil.copyfile(ss_cache/name,ss_dir/name)
                           alternatives.append({'region':item['region'],'file':'covers/screenscraper/'+name})
                   result['alternatives']=alternatives
@@ -1552,6 +1565,12 @@ jobs:
               const scale=Math.min(1,320/Math.max(im.naturalWidth,im.naturalHeight));
               const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
               const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
+              const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+              let green=0;
+              for(let i=0;i<pixels.length;i+=4){
+                if(pixels[i]<=48&&pixels[i+1]>=220&&pixels[i+2]<=48)green++;
+              }
+              if(green>=pixels.length/4*.99)throw Error("Imagem descartada: é um preenchimento verde.");
               const data=canvas.toDataURL("image/jpeg",.80);
               canvas.width=canvas.height=1;
               return includeAspect?{data,aspect}:data;
@@ -1626,6 +1645,7 @@ jobs:
               const result=await (await liveRequest("/search",{system,q:query})).json();
               if(seq!==liveSequence)return;
               const games=result.results||[];
+              const automaticPreviews=[];
               ssLiveStatus.textContent=games.length+" resultado(s). Escolha um título e uma região para visualizar.";
               for(const game of games){
                 const card=document.createElement("div");card.style.cssText="border:1px solid var(--line);border-radius:7px;padding:7px;display:flex;flex-direction:column;gap:5px;min-width:0";
@@ -1643,7 +1663,9 @@ jobs:
                   ssLiveResults.appendChild(card);continue;
                 }
                 const region=document.createElement("select");region.className="ui";region.setAttribute("aria-label","Região");
-                const available=[...new Set((game.media||[]).filter(m=>m.kind==="box-2D"||m.kind==="box-texture"||m.kind==="box-scan").map(m=>m.region))];
+                const advertised=game.media||[];
+                const frontRegions=advertised.filter(m=>m.kind==="box-2D").map(m=>m.region);
+                const available=[...new Set([...frontRegions,...advertised.filter(m=>m.kind==="box-texture"||m.kind==="box-scan").map(m=>m.region)])];
                 for(const r of available.length?available:["us","jp","eu","br","wor"]){const o=document.createElement("option");o.value=r;o.textContent=r.toUpperCase();region.appendChild(o);}
                 const kind=document.createElement("select");kind.className="ui";kind.setAttribute("aria-label","Tipo de arte");
                 for(const [v,t] of [["box-2D","Frente"],["box-texture","Encarte"],["box-scan","Scan"]]){const o=document.createElement("option");o.value=v;o.textContent=t;kind.appendChild(o);}
@@ -1653,9 +1675,21 @@ jobs:
                 const note=document.createElement("small");let blob=null;
                 function invalidate(){blob=null;use.disabled=true;image.hidden=true;}
                 region.addEventListener("change",invalidate);kind.addEventListener("change",invalidate);
-                preview.addEventListener("click",async()=>{invalidate();preview.disabled=true;note.textContent="Carregando...";
-                  try{const b=await (await liveRequest("/media",{system,id:game.id,kind:kind.value,region:region.value})).blob();if(seq!==liveSequence)return;blob=b;const url=URL.createObjectURL(b);liveURLs.push(url);image.src=url;image.hidden=false;use.disabled=kind.value!=="box-2D";note.textContent=use.disabled?"Encarte ou scan: apenas visualização por enquanto.":"";}catch(e){note.textContent=e.message;}finally{preview.disabled=false;}
-                });
+                async function loadPreview(){
+                  if(seq!==liveSequence||preview.disabled)return;
+                  const artKind=kind.value,artRegion=region.value;
+                  invalidate();preview.disabled=true;note.textContent="Carregando…";
+                  try{
+                    const b=await(await liveRequest("/media",{system,id:game.id,kind:artKind,region:artRegion})).blob();
+                    const thumbnail=await encodeLiveCover(b);
+                    if(seq!==liveSequence||kind.value!==artKind||region.value!==artRegion)return;
+                    blob=b;image.src=thumbnail;image.hidden=false;use.disabled=artKind!=="box-2D";
+                    note.textContent=use.disabled?"Encarte ou scan: apenas visualização.":"";
+                  }catch(e){if(seq===liveSequence)note.textContent=e.message||"Prévia indisponível.";}
+                  finally{preview.disabled=false;}
+                }
+                preview.addEventListener("click",loadPreview);
+                automaticPreviews.push(loadPreview);
                 use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,"front",region.value);}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
                 const assets=document.createElement("button");assets.type="button";assets.className="ui";assets.textContent="Ver assets";
                 const assetPanel=document.createElement("div");assetPanel.hidden=true;assetPanel.style.cssText="display:grid;gap:6px";
@@ -1690,6 +1724,10 @@ jobs:
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
+              }
+              for(const load of automaticPreviews){
+                if(seq!==liveSequence)break;
+                await load();
               }
             }catch(e){if(seq===liveSequence)ssLiveStatus.textContent=e.message;}finally{if(seq===liveSequence)ssLiveButton.disabled=false;}
           });
@@ -1905,7 +1943,6 @@ jobs:
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
         run: |
-          python -m pip install --quiet Pillow
           python - <<'PY'
           from pathlib import Path
           from PIL import Image
