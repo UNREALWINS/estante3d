@@ -1263,11 +1263,85 @@ jobs:
           shelfZoomReset.addEventListener("click",()=>setShelfZoom(1));
           syncShelfZoom();
           window.addEventListener("resize",()=>{applyCamera();render(false);});
+          let framingFrame=0;
+          let displayedZoom=1;
+          function frameShelfVertically(){
+            framingFrame=0;
+            if(!layout.length)return;
+            const width=stage.clientWidth,height=stage.clientHeight;
+            if(!width||!height)return;
+            const margin=Math.min(height*.22,Math.max(
+              document.querySelector("header").getBoundingClientRect().bottom,
+              height-document.querySelector(".controls").getBoundingClientRect().top
+            )+12);
+            const plank=shelf.querySelector(".plank");
+            const depth=Number(plank?.firstElementChild?.style.height.replace("px",""))||0;
+            const tilt=look*Math.PI/180,turn=peek*Math.PI/180;
+            const tiltCos=Math.cos(tilt),tiltSin=Math.sin(tilt);
+            const turnCos=Math.cos(turn),turnSin=Math.sin(turn);
+            const perspective=parseFloat(getComputedStyle(stage).perspective)||2400;
+            function bounds(zoom,baseline){
+              let top=Infinity,bottom=-Infinity;
+              function project(x,y,z){
+                x-=centerX;
+                const across=x*turnCos+z*turnSin;
+                const away=-x*turnSin+z*turnCos;
+                const distance=(y*tiltSin+away*tiltCos)*zoom;
+                const scale=zoom*perspective/Math.max(1,perspective-distance);
+                return [width/2+across*scale,height/2+
+                  (baseline-height/2+(y*tiltCos-away*tiltSin)*zoom)*scale/zoom];
+              }
+              function edge(a,b){
+                if(a[0]>b[0])[a,b]=[b,a];
+                if(a[0]>width||b[0]<0)return;
+                const span=b[0]-a[0];
+                const left=span&&a[0]<0?a[1]+(b[1]-a[1])*(-a[0]/span):a[1];
+                const right=span&&b[0]>width?a[1]+(b[1]-a[1])*((width-a[0])/span):b[1];
+                top=Math.min(top,left,right);
+                bottom=Math.max(bottom,left,right);
+              }
+              function plane(x1,x2,y,z){
+                const a=project(x1,y,-z),b=project(x2,y,-z);
+                const c=project(x2,y,z),d=project(x1,y,z);
+                edge(a,b);edge(b,c);edge(c,d);edge(d,a);
+              }
+              const reach=width/zoom+depth*2;
+              for(const [idx] of pool){
+                const box=layout[idx];
+                if(box&&Math.abs(box.x-centerX)<reach){
+                  plane(box.x,box.x+box.D,-box.H,box.W/2);
+                }
+              }
+              const start=Math.max(0,centerX-reach),end=Math.min(totalW,centerX+reach);
+              plane(start,end,0,depth/2);
+              plane(start,end,44*PXMM,depth/2);
+              return {top,bottom};
+            }
+            let baseline=height/2,zoom=shelfZoom;
+            for(let pass=0;pass<8;pass++){
+              const {top,bottom}=bounds(zoom,baseline);
+              if(!Number.isFinite(top)||!Number.isFinite(bottom))break;
+              const shift=height/2-(top+bottom)/2;
+              const fit=(height-2*margin)/(bottom-top);
+              if(Math.abs(shift)<.5&&fit>=.999)break;
+              baseline+=shift;
+              if(fit<.999)zoom*=Math.max(.25,fit);
+            }
+            camera.style.top=baseline+"px";
+            camera.style.transform="rotateX("+look+"deg) scale3d("+zoom+","+zoom+","+zoom+")";
+            if(Math.abs(displayedZoom-zoom)>.01){
+              displayedZoom=zoom;
+              render(false);
+            }
+          }
+          function queueShelfFraming(){
+            if(!framingFrame)framingFrame=requestAnimationFrame(frameShelfVertically);
+          }
           '''
           for old,new in [
               ('function applyCamera(){',zoom_js+'\nfunction applyCamera(){'),
-              ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'camera.style.top="calc(54% + "+Math.max(0,(shelfZoom-1)*Math.min(120,window.innerHeight*.16))+"px)";\n  camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg) scale3d('+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom})'+chr(96)+';'),
-              ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*shelfZoom)+650);'),
+              ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'queueShelfFraming();'),
+              ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*Math.min(shelfZoom,displayedZoom))+650);'),
               ('moveShelf(centerX-dx*1.4);','moveShelf(centerX-dx*1.4/shelfZoom);'),
               ('clamp(-dx*1.4/dt,-5,5)','clamp(-dx*1.4/(dt*shelfZoom),-5/shelfZoom,5/shelfZoom)'),
               ('moveShelf(centerX+(e.deltaY+e.deltaX)*.9);','moveShelf(centerX+(e.deltaY+e.deltaX)*.9/shelfZoom);')
