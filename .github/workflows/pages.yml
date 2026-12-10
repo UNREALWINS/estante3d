@@ -610,8 +610,9 @@ jobs:
           ss_cache=pathlib.Path('.cover-cache/screenscraper-v1')
           ss_cache.mkdir(parents=True,exist_ok=True)
           ss_systems={"atari 2600/vcs":26,"playstation":57,"nes":3,"family computer / famicom":3,"neo geo aes":142,"playstation 2":58,"playstation 3":59,"playstation 4":60,"psp":61,"playstation vita":62,"genesis / mega drive":1,"sega master system":2,"sega 32x":19,"sega cd":20,"game gear":21,"saturn":22,"dreamcast":23,"snes":4,"super famicom":4,"family computer disk system":106,"nintendo 64":14,"gamecube":13,"wii":16,"wii u":18,"nintendo ds":15,"nintendo 3ds":17,"nintendo switch":225,"game boy":9,"game boy color":10,"game boy advance":12,"game & watch":52,"xbox":32,"xbox 360":33,"neo geo pocket color":82,"neo geo cd":70,"neo geo mvs":142,"pc engine":31,"commodore 64":66,"n-gage":30}
+          ss_systems["playstation 5"]=284
           ss_targets={g['p']+'|'+g['t']:g for g in clean if g['p'].strip().casefold() in ss_systems}
-          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:item[0]))
+          ss_targets=dict(sorted(ss_targets.items(),key=lambda item:(item[1]['p'].strip().casefold()!='playstation 5',item[0])))
           # Collection titles sometimes use the exact Japanese cover name while
           # ScreenScraper indexes the same Dreamcast release under its western or
           # internal title. These aliases are edition-safe and stay on system 23.
@@ -818,6 +819,9 @@ jobs:
               statuses={x:sum(v['status']==x for v in results) for x in set(v['status'] for v in results)}
               print('ScreenScraper '+platform+':',sum(k in ss_map for k in targets),'/',len(targets),'unique titles; statuses:',statuses)
               print('ScreenScraper '+platform+' media:',{face:sum(face in ss_map.get(k,{}) for k in targets) for face in ('front','spine','back','texture','scan')})
+              if platform.casefold()=='playstation 5':
+                  complete=sum(all(face in ss_map.get(k,{}) for face in ('front','spine','back')) for k in targets)
+                  print('ScreenScraper PS5 complete (front, spine, back):',complete,'/',len(targets))
               print('ScreenScraper '+platform+' unmatched:',[ss_targets[k]['t'] for k in targets if ss_report.get(k,{}).get('status')=='no_unique_match'])
           ss_catalog={k:v.get('alternatives',[]) or ([{'region':v.get('region'),'file':v['files']['front']}] if v.get('files',{}).get('front') else []) for k,v in ss_report.items()}
           ss_js='const SS_CATALOG='+json.dumps(ss_catalog,ensure_ascii=True).replace('<',chr(92)+'u003c')+';\n'
@@ -1263,11 +1267,85 @@ jobs:
           shelfZoomReset.addEventListener("click",()=>setShelfZoom(1));
           syncShelfZoom();
           window.addEventListener("resize",()=>{applyCamera();render(false);});
+          let framingFrame=0;
+          let displayedZoom=1;
+          function frameShelfVertically(){
+            framingFrame=0;
+            if(!layout.length)return;
+            const width=stage.clientWidth,height=stage.clientHeight;
+            if(!width||!height)return;
+            const margin=Math.min(height*.22,Math.max(
+              document.querySelector("header").getBoundingClientRect().bottom,
+              height-document.querySelector(".controls").getBoundingClientRect().top
+            )+12);
+            const plank=shelf.querySelector(".plank");
+            const depth=Number(plank?.firstElementChild?.style.height.replace("px",""))||0;
+            const tilt=look*Math.PI/180,turn=peek*Math.PI/180;
+            const tiltCos=Math.cos(tilt),tiltSin=Math.sin(tilt);
+            const turnCos=Math.cos(turn),turnSin=Math.sin(turn);
+            const perspective=parseFloat(getComputedStyle(stage).perspective)||2400;
+            function bounds(zoom,baseline){
+              let top=Infinity,bottom=-Infinity;
+              function project(x,y,z){
+                x-=centerX;
+                const across=x*turnCos+z*turnSin;
+                const away=-x*turnSin+z*turnCos;
+                const distance=(y*tiltSin+away*tiltCos)*zoom;
+                const scale=zoom*perspective/Math.max(1,perspective-distance);
+                return [width/2+across*scale,height/2+
+                  (baseline-height/2+(y*tiltCos-away*tiltSin)*zoom)*scale/zoom];
+              }
+              function edge(a,b){
+                if(a[0]>b[0])[a,b]=[b,a];
+                if(a[0]>width||b[0]<0)return;
+                const span=b[0]-a[0];
+                const left=span&&a[0]<0?a[1]+(b[1]-a[1])*(-a[0]/span):a[1];
+                const right=span&&b[0]>width?a[1]+(b[1]-a[1])*((width-a[0])/span):b[1];
+                top=Math.min(top,left,right);
+                bottom=Math.max(bottom,left,right);
+              }
+              function plane(x1,x2,y,z){
+                const a=project(x1,y,-z),b=project(x2,y,-z);
+                const c=project(x2,y,z),d=project(x1,y,z);
+                edge(a,b);edge(b,c);edge(c,d);edge(d,a);
+              }
+              const reach=width/zoom+depth*2;
+              for(const [idx] of pool){
+                const box=layout[idx];
+                if(box&&Math.abs(box.x-centerX)<reach){
+                  plane(box.x,box.x+box.D,-box.H,box.W/2);
+                }
+              }
+              const start=Math.max(0,centerX-reach),end=Math.min(totalW,centerX+reach);
+              plane(start,end,0,depth/2);
+              plane(start,end,44*PXMM,depth/2);
+              return {top,bottom};
+            }
+            let baseline=height/2,zoom=shelfZoom;
+            for(let pass=0;pass<8;pass++){
+              const {top,bottom}=bounds(zoom,baseline);
+              if(!Number.isFinite(top)||!Number.isFinite(bottom))break;
+              const shift=height/2-(top+bottom)/2;
+              const fit=(height-2*margin)/(bottom-top);
+              if(Math.abs(shift)<.5&&fit>=.999)break;
+              baseline+=shift;
+              if(fit<.999)zoom*=Math.max(.25,fit);
+            }
+            camera.style.top=baseline+"px";
+            camera.style.transform="rotateX("+look+"deg) scale3d("+zoom+","+zoom+","+zoom+")";
+            if(Math.abs(displayedZoom-zoom)>.01){
+              displayedZoom=zoom;
+              render(false);
+            }
+          }
+          function queueShelfFraming(){
+            if(!framingFrame)framingFrame=requestAnimationFrame(frameShelfVertically);
+          }
           '''
           for old,new in [
               ('function applyCamera(){',zoom_js+'\nfunction applyCamera(){'),
-              ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'camera.style.top="calc(54% + "+Math.max(0,(shelfZoom-1)*Math.min(120,window.innerHeight*.16))+"px)";\n  camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg) scale3d('+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom},'+chr(36)+'{shelfZoom})'+chr(96)+';'),
-              ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*shelfZoom)+650);'),
+              ('camera.style.transform = '+chr(96)+'rotateX('+chr(36)+'{look}deg)'+chr(96)+';', 'queueShelfFraming();'),
+              ('const buf = 1500;', 'const buf = Math.max(950,window.innerWidth/(2*Math.min(shelfZoom,displayedZoom))+650);'),
               ('moveShelf(centerX-dx*1.4);','moveShelf(centerX-dx*1.4/shelfZoom);'),
               ('clamp(-dx*1.4/dt,-5,5)','clamp(-dx*1.4/(dt*shelfZoom),-5/shelfZoom,5/shelfZoom)'),
               ('moveShelf(centerX+(e.deltaY+e.deltaX)*.9);','moveShelf(centerX+(e.deltaY+e.deltaX)*.9/shelfZoom);')
