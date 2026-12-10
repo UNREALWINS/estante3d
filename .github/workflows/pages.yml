@@ -865,7 +865,7 @@ jobs:
             const standard=fc?22:jp?30:32;
             const candidates=[ratio*h,ratio*w].filter(d=>d>=10&&d<=(fc?55:90));
             const d=candidates.length?candidates.sort((a,b)=>Math.abs(a-standard)-Math.abs(b-standard))[0]:standard;
-            return {...base,w,h,d:Math.round(d*10)/10};
+            return {...base,w,h,d:Math.round(d*10)/10,material:"cardboard"};
           }
           function opticalCaseBox(g,base){
             const k=ovrKey(g),meta={...(N64_SHAPES[k]||{}),...(FACE_OVR[k]?.n64meta||{})};
@@ -1069,10 +1069,18 @@ jobs:
                 im.style.objectFit="contain";
                 return;
               }
+              // Cardboard box side art is a full-bleed printed panel. Its physical
+              // depth is derived from this scan, so filling the panel preserves the
+              // original proportions and avoids grey gutters on N64 boxes.
+              const fullBoxSpine=s.material==="cardboard";
+              im.style.objectFit=fullBoxSpine?"fill":"contain";
               if(rotate){
                 const w=side==="spine"?s.d:s.w,h=s.h;
                 im.style.width=(h/w*100)+"%";im.style.height=(w/h*100)+"%";
                 im.style.transform="translate(-50%,-50%) rotate("+ (side==="spine"?-90:90) +"deg)";
+              }else{
+                im.style.width="100%";im.style.height="100%";
+                im.style.transform="translate(-50%,-50%)";
               }
             };
             face.appendChild(im);im.src=url;
@@ -1281,11 +1289,11 @@ jobs:
               face.replaceChildren();Object.assign(face.style,{backgroundImage:"url("+url+")",backgroundPosition:"center",backgroundRepeat:"no-repeat",backgroundSize:"100% 100%"});
             }
           }
-          // Nintendo 64 cartons print the title spine on both narrow side panels.
-          // The base model uses the second panel as a generic grey opening, so copy
-          // the fully painted spine after wrap, ScreenScraper and manual overrides.
-          function duplicateN64Spine(source,target,g){
-            if(g.key!=="n64"||!source||!target)return;
+          // Cardboard boxes print the title spine on both narrow side panels.
+          // Copy the fully painted source after wrap, ScreenScraper and manual
+          // overrides so crop, rotation, scale and position remain identical.
+          function duplicateBoxSpine(source,target,g){
+            if(!source||!target||physicalCaseSpec(g).material!=="cardboard")return;
             const copy=()=>{
               target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));
               for(const prop of ["background","backgroundColor","backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat"]){
@@ -1326,7 +1334,7 @@ jobs:
           '''
           assert s.count('function renderFullWrap(back,spine,front,g,s,W,H,D){')==1
           s=s.replace('function renderFullWrap(back,spine,front,g,s,W,H,D){',jewel_js+'\nfunction renderFullWrap(back,spine,front,g,s,W,H,D){',1)
-          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);\n  duplicateN64Spine(spn,rear,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);\n  duplicateN64Spine(spL,spR,g);')]:
+          for marker,call in [('  box.append(rear,back,cover,top,bot,spn);','  paintManualFaces(cover,back,spn,game);\n  finishCaseFaces(cover,back,game);\n  duplicateBoxSpine(spn,rear,game);'),('  cube.append(back,spL,spR,top,bot,front);','  paintManualFaces(front,back,spL,g);\n  finishCaseFaces(front,back,g);\n  duplicateBoxSpine(spL,spR,g);')]:
               assert s.count(marker)==1
               s=s.replace(marker,call+'\n'+marker,1)
           # Publication timestamp reflects the generated artifact, not the visitor's clock.
