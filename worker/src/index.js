@@ -67,7 +67,7 @@ export default {async fetch(req,env){
   if(u.pathname==="/media"){
    const id=u.searchParams.get("id")||"",kind=u.searchParams.get("kind")||"",region=u.searchParams.get("region")||"";
    if(!/^\d{1,10}$/.test(id)||!kinds.has(kind)||!regions.test(region))return reply({error:"Imagem inválida"},400);
-   const res=await upstream("mediaJeu.php",{systemeid:system,jeuid:id,media:kind+"("+region+")",maxwidth:"1200",maxheight:"1200"});
+   const res=await upstream("mediaJeu.php",{systemeid:system,jeuid:id,media:kind+"("+region+")",maxwidth:"350",maxheight:"350"});
    const type=res.headers.get("Content-Type")||"";if(!res.ok||!/^image\/(jpeg|png|webp)(;|$)/i.test(type))return reply({error:"Imagem indisponível"},404);
    const bytes=await res.arrayBuffer();if(bytes.byteLength>8000000)return reply({error:"Imagem muito grande"},413);
    return new Response(bytes,{headers:{"Content-Type":type,"Access-Control-Allow-Origin":ORIGIN,"Vary":"Origin","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
