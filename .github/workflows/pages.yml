@@ -1605,7 +1605,7 @@ jobs:
           async function applyLiveCover(blob,key,face="front",region=""){
             const encoded=await encodeLiveCover(blob,true);
             const meta=/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?{[face]:encoded.aspect,...(region?{region}:{})}:null;
-            return commitLiveFaces(key,{[face]:encoded.data},meta);
+            const saved=commitLiveFaces(key,{[face]:encoded.data},meta);if(saved)await saveGameState(key,{[face]:encoded.data});return saved;
           }
           let spineSearch=false;
           const spineSearchButton=document.createElement("button");
@@ -1647,9 +1647,10 @@ jobs:
             };
             container.append(preview,image,apply,status);
           }
+          function normalizeScraperQuery(value){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g," ").replace(/\s+/g," ").trim();}
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
-            const key=ovrKey(view[selected]),query=coverQuery.value.trim(),system=ssPlatform.value;
+            const key=ovrKey(view[selected]),query=normalizeScraperQuery(coverQuery.value),system=ssPlatform.value;
             clearLiveResults();const seq=liveSequence;
             if(!system){ssLiveStatus.textContent="Selecione uma plataforma compatível.";return;}
             if(query.length<2){ssLiveStatus.textContent="Digite pelo menos duas letras.";return;}
@@ -1721,7 +1722,7 @@ jobs:
                     apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind],m.region);}catch(e){note.textContent="Não foi possível salvar.";}};line.append(btn,img,apply);assetPanel.appendChild(line);
                   }
                 });
-                const all=document.createElement("button");all.type="button";all.className="ui";all.textContent="Aplicar frente + lombada + verso";
+                const all=document.createElement("button");all.type="button";all.className="ui detail-icon apply-all";all.textContent="✓";all.title="Aplicar frente, verso e lombada e salvar no servidor";all.setAttribute("aria-label",all.title);all.dataset.help=all.title;
                 all.onclick=async()=>{
                   if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                   all.disabled=true;const chosen=region.value;const staged={},meta={region:chosen};
@@ -1734,7 +1735,9 @@ jobs:
                       if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=encoded.aspect;
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
-                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null))document.getElementById("dOvrMsg").textContent="Frente, lombada e verso aplicados.";
+                    if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null)){
+                      note.textContent="Salvando no servidor...";await saveGameState(key,{front:staged.front,back:staged.back,spine:staged.spine});document.getElementById("dOvrMsg").textContent="Frente, verso e lombada aplicados e salvos no servidor.";note.textContent="Salvo no servidor.";
+                    }
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
                 card.append(region,kind,preview,assets,all,image,use,note,assetPanel);ssLiveResults.appendChild(card);
@@ -1788,7 +1791,7 @@ jobs:
             coverSearchPanel.classList.toggle("open",!close);
             if(close){clearLiveResults();return;}
             updateCoverSearch();refreshLiveSystems();
-            if(findSpine&&ssPlatform.value&&ssAccess.value.trim())ssLiveButton.click();
+            if(ssPlatform.value&&ssAccess.value.trim())ssLiveButton.click();
           }
           coverSearchButton.addEventListener("click",()=>openArtworkSearch(false));
           spineSearchButton.addEventListener("click",()=>openArtworkSearch(true));
@@ -2022,12 +2025,49 @@ jobs:
           const gameStretchToggle=document.createElement("button");gameStretchToggle.id="gameStretchToggle";gameStretchToggle.className="ui";gameStretchToggle.type="button";
           function selectedGame(){return selected==null?null:view[selected];}
           function syncStretchControl(){const g=selectedGame(),on=gameStretch(g);gameStretchToggle.hidden=!g;gameStretchToggle.textContent=(on?"✓ ":"")+"Esticar artes deste jogo";gameStretchToggle.classList.toggle("active",on);gameStretchToggle.setAttribute("aria-pressed",String(on));}
-          gameStretchToggle.addEventListener("click",()=>{const g=selectedGame();if(!g)return;const key=ovrKey(g);STRETCH_GAMES.has(key)?STRETCH_GAMES.delete(key):STRETCH_GAMES.add(key);try{localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));}catch(_){}const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);buildCube(g,physicalCaseSpec(g),document.getElementById("dCover"));syncStretchControl();});
+          gameStretchToggle.addEventListener("click",()=>{const g=selectedGame();if(!g)return;const key=ovrKey(g);STRETCH_GAMES.has(key)?STRETCH_GAMES.delete(key):STRETCH_GAMES.add(key);try{localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));}catch(_){}if(ssAccess.value.trim())saveGameState(key,{settings:{stretch:STRETCH_GAMES.has(key)}}).catch(e=>document.getElementById("dOvrMsg").textContent=e.message);const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);buildCube(g,physicalCaseSpec(g),document.getElementById("dCover"));syncStretchControl();});
           document.querySelector("#detail .ovr").appendChild(gameStretchToggle);
           const originalSelect=select;select=function(idx){originalSelect(idx);syncStretchControl();};
           syncStretchControl();
           '''
           s=s.replace('</body>','<script>'+stretch_controls+'</script></body>',1)
+          detail_tools_css='''<style id="detail-compact-tools">
+          #detail .ovr{gap:6px;align-items:center}#detail .detail-icon{position:relative;width:34px;height:34px;min-width:34px;padding:0!important;display:inline-grid;place-items:center;font-size:16px;line-height:1;border-radius:8px}
+          #detail .detail-icon.apply-all{background:#079447;border-color:#13c568;color:#fff;box-shadow:0 0 0 1px #ffffff14 inset}#detail .detail-icon.apply-all:hover{background:#0caf57}
+          #detail .detail-icon[data-help]::after{content:attr(data-help);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:240px;padding:6px 8px;border:1px solid #ffffff20;border-radius:6px;background:#090c11;color:#fff;font:11px/1.3 Arial,sans-serif;white-space:normal;opacity:0;pointer-events:none;transition:opacity .15s;z-index:30;box-shadow:0 5px 18px #000a}
+          #detail .detail-icon[data-help]:hover::after,#detail .detail-icon[data-help]:focus-visible::after{opacity:1}
+          #detailMetaTools{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin:8px auto}#gameDescriptionWrap{display:grid;gap:6px;margin:8px 0 2px;text-align:left}#gameDescription{width:100%;min-height:78px;resize:vertical;color:var(--ink);background:#090c1166;border:1px solid var(--line);border-radius:8px;padding:9px;font:12px/1.45 Arial,sans-serif}#gameDescription:disabled{opacity:.8}#descriptionStatus{min-height:14px;color:#ffffff88;font-size:10px}
+          #detail .art-rotation-layer{position:absolute;inset:0;transform-origin:50% 50%;transition:transform .25s ease;overflow:hidden}
+          @media(max-width:600px){#detail .detail-icon{width:32px;height:32px;min-width:32px}#detail .detail-icon[data-help]::after{display:none}}
+          </style>'''
+          s=s.replace('</head>',detail_tools_css+'</head>',1)
+          detail_tools_js=r'''
+          const SERVER_BASE="https://estante3d-search.maikeandre.workers.dev";
+          async function stateRequest(key,method="GET",data=null){const token=ssAccess.value.trim();if(!token)throw Error("Informe a senha do ScreenScraper para salvar no servidor.");const url=new URL(SERVER_BASE+"/state");url.searchParams.set("key",key);const res=await fetch(url,{method,headers:{Authorization:"Bearer "+token,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined,cache:"no-store"});if(!res.ok){let msg="Falha no servidor ("+res.status+")";try{msg=(await res.json()).error||msg;}catch(_){}throw Error(msg);}return res.json();}
+          async function saveGameState(key,data){return stateRequest(key,"PUT",data);}
+          try{ssAccess.value=sessionStorage.getItem("shelf.searchToken")||"";}catch(_){}ssAccess.addEventListener("input",()=>{try{sessionStorage.setItem("shelf.searchToken",ssAccess.value);}catch(_){}});
+          let FACE_ROTATIONS={};try{FACE_ROTATIONS=JSON.parse(localStorage.getItem("shelf.faceRotations")||"{}");}catch(_){}function rotationFor(key){return {...{front:0,back:0,spine:0},...(FACE_ROTATIONS[key]||{})};}
+          function makeRotationLayer(face,deg){if(!face)return;let layer=face.querySelector(":scope > .art-rotation-layer");if(!layer){layer=document.createElement("div");layer.className="art-rotation-layer";const bg=face.style.backgroundImage;if(bg&&bg!=="none"){for(const p of ["backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat","backgroundColor"])layer.style[p]=face.style[p];face.style.backgroundImage="none";}while(face.firstChild)layer.appendChild(face.firstChild);face.appendChild(layer);}layer.style.transform="rotate("+deg+"deg)";}
+          function applyDetailArtRotations(cube,g){const faces=Array.from(cube.children),r=rotationFor(ovrKey(g));makeRotationLayer(faces[5],r.front);makeRotationLayer(faces[0],r.back);makeRotationLayer(faces[1],r.spine);makeRotationLayer(faces[2],r.spine);}
+          const detailMetaTools=document.createElement("div");detailMetaTools.id="detailMetaTools";const toolButton=(icon,label)=>{const b=document.createElement("button");b.type="button";b.className="ui detail-icon";b.textContent=icon;b.title=label;b.dataset.help=label;b.setAttribute("aria-label",label);return b;};
+          const updateGameButton=toolButton("⟳","Atualizar jogo e buscar descrição em PT-BR");updateGameButton.id="updateGameButton";const editDescriptionButton=toolButton("✎","Editar a descrição em PT-BR");const saveDescriptionButton=toolButton("💾","Salvar a descrição no servidor");saveDescriptionButton.hidden=true;const rotateFrontButton=toolButton("↻F","Girar a arte da frente 90 graus");const rotateBackButton=toolButton("↻V","Girar a arte do verso 90 graus");const rotateSpineButton=toolButton("↻L","Girar as artes das lombadas 90 graus");detailMetaTools.append(updateGameButton,editDescriptionButton,saveDescriptionButton,rotateFrontButton,rotateBackButton,rotateSpineButton);document.getElementById("dChips").insertAdjacentElement("afterend",detailMetaTools);
+          const descriptionWrap=document.createElement("section");descriptionWrap.id="gameDescriptionWrap";descriptionWrap.innerHTML='<textarea id="gameDescription" disabled maxlength="6000" aria-label="Descrição do jogo em português"></textarea><small id="descriptionStatus" role="status"></small>';detailMetaTools.insertAdjacentElement("afterend",descriptionWrap);const gameDescription=document.getElementById("gameDescription"),descriptionStatus=document.getElementById("descriptionStatus");
+          async function hydrateServerGame(g){if(!ssAccess.value.trim())return;const key=ovrKey(g);try{const state=await stateRequest(key);if(selected==null||ovrKey(view[selected])!==key)return;if(state.description)gameDescription.value=state.description;let settingsChanged=false;if(state.settings){if(state.settings.caseFormat&&CASE_FORMATS[key]!==state.settings.caseFormat){CASE_FORMATS={...CASE_FORMATS,[key]:state.settings.caseFormat};localStorage.setItem("shelf.caseFormats",JSON.stringify(CASE_FORMATS));settingsChanged=true;}if(typeof state.settings.stretch==="boolean"&&STRETCH_GAMES.has(key)!==state.settings.stretch){state.settings.stretch?STRETCH_GAMES.add(key):STRETCH_GAMES.delete(key);localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));settingsChanged=true;}}if(settingsChanged){const idx=selected,old=pool.get(idx);if(old){old.remove();pool.delete(idx);}buildLayout();render(true);selected=null;select(idx);return;}const faces={};for(const f of ["front","back","spine"])if(state[f]&&state[f]!==((FACE_OVR[key]||{})[f]||""))faces[f]=state[f];if(Object.keys(faces).length)commitLiveFaces(key,faces);if(state.rotations){FACE_ROTATIONS={...FACE_ROTATIONS,[key]:state.rotations};localStorage.setItem("shelf.faceRotations",JSON.stringify(FACE_ROTATIONS));if(detailCube)applyDetailArtRotations(detailCube,g);}}catch(e){descriptionStatus.textContent=e.message;}}
+          updateGameButton.onclick=async()=>{if(selected==null)return;const g=view[selected],system=liveSystem[g.key]||ssPlatform.value;if(!system){descriptionStatus.textContent="Plataforma sem consulta automática.";return;}if(!ssAccess.value.trim()){descriptionStatus.textContent="Informe a senha no painel de busca de capas.";coverSearchPanel.classList.add("open");return;}updateGameButton.disabled=true;descriptionStatus.textContent="Buscando descrição em PT-BR...";try{const info=await(await liveRequest("/game-info",{system,q:normalizeScraperQuery(g.t)})).json();if(!info.description)throw Error("Descrição não encontrada.");gameDescription.value=info.description;await saveGameState(ovrKey(g),{description:info.description});descriptionStatus.textContent="Descrição em PT-BR atualizada e salva no servidor.";}catch(e){descriptionStatus.textContent=e.message;}finally{updateGameButton.disabled=false;}};
+          editDescriptionButton.onclick=async()=>{if(selected==null)return;if(!ssAccess.value.trim()){descriptionStatus.textContent="Informe a senha no painel de busca de capas.";coverSearchPanel.classList.add("open");return;}try{await stateRequest(ovrKey(view[selected]));gameDescription.disabled=false;gameDescription.focus();saveDescriptionButton.hidden=false;descriptionStatus.textContent="Edição liberada.";}catch(e){descriptionStatus.textContent=e.message;}};
+          saveDescriptionButton.onclick=async()=>{if(selected==null)return;saveDescriptionButton.disabled=true;try{await saveGameState(ovrKey(view[selected]),{description:gameDescription.value});gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="Descrição salva no servidor.";}catch(e){descriptionStatus.textContent=e.message;}finally{saveDescriptionButton.disabled=false;}};
+          async function rotateDetailFace(face){if(selected==null)return;const g=view[selected],key=ovrKey(g),r=rotationFor(key);r[face]=(r[face]+90)%360;FACE_ROTATIONS={...FACE_ROTATIONS,[key]:r};localStorage.setItem("shelf.faceRotations",JSON.stringify(FACE_ROTATIONS));if(detailCube)applyDetailArtRotations(detailCube,g);try{await saveGameState(key,{rotations:r});descriptionStatus.textContent="Rotação salva no servidor.";}catch(e){descriptionStatus.textContent=e.message;}}
+          rotateFrontButton.onclick=()=>rotateDetailFace("front");rotateBackButton.onclick=()=>rotateDetailFace("back");rotateSpineButton.onclick=()=>rotateDetailFace("spine");
+          document.getElementById("dOvrSave").addEventListener("click",async()=>{if(selected==null||!ssAccess.value.trim())return;const key=ovrKey(view[selected]),front=document.getElementById("dOvr").value.trim();try{await saveGameState(key,{front});document.getElementById("dOvrMsg").textContent="Capa salva no servidor.";}catch(e){document.getElementById("dOvrMsg").textContent=e.message;}});
+          caseFormatToggle.addEventListener("change",()=>{if(selected!=null&&ssAccess.value.trim())saveGameState(ovrKey(view[selected]),{settings:{caseFormat:caseFormatToggle.checked?"longbox":"jewel"}}).catch(e=>descriptionStatus.textContent=e.message);});
+          for(const [el,icon,label] of [[document.getElementById("dOvrSave"),"💾","Salvar a capa informada"],[refreshCoverButton,"⟳","Recarregar a capa sem usar o cache"],[coverSearchButton,"🔎","Buscar capas no ScreenScraper"],[spineSearchButton,"▥","Buscar lombadas na internet"],[document.getElementById("dClose"),"✕","Fechar os detalhes do jogo"]]){el.textContent=icon;el.classList.add("detail-icon");el.title=label;el.dataset.help=label;el.setAttribute("aria-label",label);}
+          '''
+          assert s.count('  host.appendChild(cube);')==1
+          s=s.replace('  host.appendChild(cube);','  applyDetailArtRotations(cube,g);\n  host.appendChild(cube);',1)
+          assert s.count('function select(idx){')==1
+          s=s.replace('function select(idx){',detail_tools_js+'\nfunction select(idx){',1)
+          assert s.count('  document.getElementById("detail").classList.add("open");')==1
+          s=s.replace('  document.getElementById("detail").classList.add("open");','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  document.getElementById("detail").classList.add("open");\n  hydrateServerGame(g);',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages

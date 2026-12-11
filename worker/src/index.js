@@ -4,13 +4,27 @@ let systemCache=null;
 const regions=/^[a-z]{2,4}$/;
 const kinds=new Set(["box-2D","box-2D-side","box-2D-back","box-texture","box-scan"]);
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Vary":"Origin","Cache-Control":"no-store"}});}
+function cleanKey(value){value=String(value||"").trim();return value.length>=3&&value.length<=260?value:"";}
+export class ShelfStore{
+ constructor(ctx){this.ctx=ctx;}
+ async fetch(req){
+  const u=new URL(req.url),key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const prefix="game:"+key+":";
+  if(req.method==="GET"){const values=await this.ctx.storage.get([prefix+"front",prefix+"back",prefix+"spine",prefix+"description",prefix+"rotations",prefix+"settings"]);return reply({front:values.get(prefix+"front")||"",back:values.get(prefix+"back")||"",spine:values.get(prefix+"spine")||"",description:values.get(prefix+"description")||"",rotations:values.get(prefix+"rotations")||{front:0,back:0,spine:0},settings:values.get(prefix+"settings")||{}});}
+  if(req.method!=="PUT")return reply({error:"Método inválido"},405);let body;try{body=await req.json();}catch(_){return reply({error:"Dados inválidos"},400);}const writes=new Map();
+  for(const face of ["front","back","spine"]){if(face in body){const v=String(body[face]||"");if(v.length>450000||v&&!/^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/i.test(v))return reply({error:"Arte inválida"},400);writes.set(prefix+face,v);}}
+  if("description" in body){const v=String(body.description||"").trim();if(v.length>6000)return reply({error:"Descrição muito longa"},400);writes.set(prefix+"description",v);}
+  if("rotations" in body){const r=body.rotations||{},out={};for(const face of ["front","back","spine"])out[face]=((Number(r[face])||0)%360+360)%360;writes.set(prefix+"rotations",out);}
+  if("settings" in body){const s=body.settings||{},out={...((await this.ctx.storage.get(prefix+"settings"))||{})};if(["jewel","longbox",""] .includes(String(s.caseFormat||"")))out.caseFormat=String(s.caseFormat||"");if(typeof s.stretch==="boolean")out.stretch=s.stretch;writes.set(prefix+"settings",out);}
+  if(!writes.size)return reply({error:"Nenhuma alteração"},400);await this.ctx.storage.put(writes);return reply({saved:true});
+ }
+}
 export default {async fetch(req,env){
  let stage="inicialização";
  try{
   const u=new URL(req.url);
   if(req.headers.get("Origin")!==ORIGIN)return reply({error:"Origem não permitida"},403);
-  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Authorization","Vary":"Origin"}});
-  if(req.method!=="GET")return reply({error:"Método inválido"},405);
+  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, PUT, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});
+  if(!["GET","PUT"].includes(req.method))return reply({error:"Método inválido"},405);
   stage="autenticação";
   const expected=typeof env.SEARCH_TOKEN==="string"?env.SEARCH_TOKEN.trim():"";
   if(!expected)return reply({error:"Código de acesso não configurado no Worker"},503);
@@ -43,6 +57,9 @@ export default {async fetch(req,env){
     }
     throw new Error("redirect_limit");
   }finally{clearTimeout(timer);}}
+  if(u.pathname==="/state"){
+   const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const id=env.SHELF_STORE.idFromName("collection");const target=new URL("https://shelf.internal/state");target.searchParams.set("key",key);return env.SHELF_STORE.get(id).fetch(new Request(target,{method:req.method,body:req.method==="PUT"?req.body:undefined,headers:{"Content-Type":"application/json"}}));
+  }
   if(u.pathname==="/systems"){
    if(systemCache&&Date.now()-systemCache.at<3600000)return reply({systems:systemCache.items});
    const res=await upstream("systemesListe.php",{});
@@ -56,13 +73,19 @@ export default {async fetch(req,env){
   }
   if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
   if(u.pathname==="/search"){
-   const q=(u.searchParams.get("q")||"").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa de 2 a 100 caracteres"},400);
+   const q=(u.searchParams.get("q")||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g," ").replace(/\s+/g," ").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa de 2 a 100 caracteres"},400);
    const res=await upstream("jeuRecherche.php",{systemeid:system,recherche:q});if(!res.ok)return reply({error:"ScreenScraper indisponível",status:res.status},502);
    stage="leitura da resposta ScreenScraper";
    const data=await res.json();let games=data.response?.jeux||data.jeux||[];if(!Array.isArray(games))games=games.jeu|| (games.id?[games]:[]);if(!Array.isArray(games))games=[games];
    stage="processamento dos resultados";
    const results=games.filter(g=>g?.id&&String(g.systeme?.id||system)===system).map(g=>({id:String(g.id),names:(Array.isArray(g.noms)?g.noms:[]).map(n=>String(n.text||"").slice(0,160)).filter(Boolean),media:(Array.isArray(g.medias)?g.medias:[]).filter(m=>kinds.has(m.type)&&regions.test(m.region||"")).map(m=>({kind:m.type,region:m.region}))}));
    return reply({results});
+  }
+  if(u.pathname==="/game-info"){
+   let id=u.searchParams.get("id")||"";
+   if(!/^\d{1,10}$/.test(id)){const q=(u.searchParams.get("q")||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g," ").replace(/\s+/g," ").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa inválida"},400);const found=await upstream("jeuRecherche.php",{systemeid:system,recherche:q});if(!found.ok)return reply({error:"Jogo não encontrado"},404);const raw=await found.json();let games=raw.response?.jeux||raw.jeux||[];if(!Array.isArray(games))games=games.jeu||[];if(!Array.isArray(games))games=[games];const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();const wanted=norm(q),exact=games.find(g=>(g.noms||[]).some(n=>norm(n.text)===wanted));id=String((exact||games[0]||{}).id||"");}
+   if(!/^\d{1,10}$/.test(id))return reply({error:"Jogo não encontrado"},404);const res=await upstream("jeuInfos.php",{systemeid:system,gameid:id});if(!res.ok)return reply({error:"Informações indisponíveis"},502);const data=await res.json(),game=data.response?.jeu||data.jeu||{};let syn=game.synopsis||game.synopses||[];if(!Array.isArray(syn))syn=syn.synopsis||Object.values(syn);if(!Array.isArray(syn))syn=[syn];const pick=langs=>syn.find(x=>x&&langs.includes(String(x.langue||x.lang||x.region||"").toLowerCase())&&String(x.text||x.synopsis||"").trim());let item=pick(["pt","pt-br","br","por"]),description=String(item?.text||item?.synopsis||"").trim(),translated=false;if(!description){item=pick(["en","us","eng","wor"])||syn.find(x=>x&&String(x.text||x.synopsis||"").trim());description=String(item?.text||item?.synopsis||"").trim();}const sourceLang=String(item?.langue||item?.lang||item?.region||"").toLowerCase();if(description&&!/^(pt|pt-br|br|por)$/.test(sourceLang)){try{const tr=new URL("https://translate.googleapis.com/translate_a/single");for(const [k,v] of Object.entries({client:"gtx",sl:"auto",tl:"pt",dt:"t",q:description}))tr.searchParams.set(k,v);const rr=await fetch(tr);if(rr.ok){const j=await rr.json(),t=(j[0]||[]).map(x=>x?.[0]||"").join("").trim();if(t){description=t;translated=true;}}}catch(_){}}
+   return reply({id,description,translated});
   }
   if(u.pathname==="/media"){
    const id=u.searchParams.get("id")||"",kind=u.searchParams.get("kind")||"",region=u.searchParams.get("region")||"";
