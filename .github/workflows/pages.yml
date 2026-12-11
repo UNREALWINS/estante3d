@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css']
   workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
@@ -2129,6 +2129,20 @@ jobs:
           print('Individual scan maximum edge: 350 pixels')
           if after>900_000_000:
               raise SystemExit('Site exceeds safe Pages budget; keep the current published site unchanged.')
+          PY
+      - name: Aplicar acabamento visual (Jax)
+        run: |
+          python - <<'PY'
+          import pathlib
+          css = pathlib.Path('visual-upgrade.css').read_text(encoding='utf-8')
+          p = pathlib.Path('site/index.html')
+          s = p.read_text(encoding='utf-8')
+          assert 'jax-visual-upgrade' not in s, 'bloco de acabamento ja presente'
+          assert '</head>' in s, 'tag </head> nao encontrada'
+          block = '<style id="jax-visual-upgrade">\n' + css + '\n</style>\n'
+          s = s.replace('</head>', block + '</head>', 1)
+          p.write_text(s, encoding='utf-8')
+          print('Acabamento visual aplicado:', len(css), 'bytes de CSS')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
