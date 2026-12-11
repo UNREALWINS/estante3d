@@ -2066,8 +2066,8 @@ jobs:
           s=s.replace('  host.appendChild(cube);','  applyDetailArtRotations(cube,g);\n  host.appendChild(cube);',1)
           assert s.count('function select(idx){')==1
           s=s.replace('function select(idx){',detail_tools_js+'\nfunction select(idx){',1)
-          assert s.count('  document.getElementById("detail").classList.add("open");')==1
-          s=s.replace('  document.getElementById("detail").classList.add("open");','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  document.getElementById("detail").classList.add("open");\n  hydrateServerGame(g);',1)
+          assert s.count('  const cur=OVR[ovrKey(g)]||"";')==1
+          s=s.replace('  const cur=OVR[ovrKey(g)]||"";','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  hydrateServerGame(g);\n  const cur=OVR[ovrKey(g)]||"";',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
