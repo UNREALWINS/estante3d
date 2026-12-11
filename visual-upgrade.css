@@ -8,7 +8,7 @@
 body::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
-    radial-gradient(64% 52% at 50% 58%, rgba(130,160,205,.18) 0%, rgba(130,160,205,0) 60%),
+    radial-gradient(64% 52% at var(--spotx,50%) 58%, rgba(130,160,205,.18) 0%, rgba(130,160,205,0) 60%),
     radial-gradient(120% 60% at 50% 100%, rgba(255,205,150,.10) 0%, rgba(255,205,150,0) 55%);
 }
 /* vinheta cinematográfica sobre a cena (abaixo dos controles) */
@@ -121,3 +121,27 @@ header #search::placeholder{color:#7a808c}
   #stage .box:hover .jewel-glass-face::before,
   #detail .cf::before{animation:none}
 }
+
+/* ===================================================================
+   Pacote 2 — contato, sombra da capa levantada, zoom auto-hide,
+   reflexo no chão (desktop) e parallax do spotlight
+   =================================================================== */
+
+/* sombra de contato: escurece a base da lombada (oclusao na madeira) */
+.spine-paper::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:11%;z-index:5;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.40) 100%);
+}
+
+/* capa levantada (hover/selecionada) projeta sombra sobre os vizinhos */
+#stage:not(.dragging) .box:hover .face.front,
+.box.sel .face.front{
+  box-shadow:0 26px 42px -12px rgba(0,0,0,.72), 0 10px 18px -10px rgba(0,0,0,.6) !important;
+}
+
+/* zoom some sozinho no mobile quando parado; reaparece ao tocar (classe via JS) */
+@media (max-width:600px){
+  #shelfZoomControl{transition:opacity .45s ease, transform .45s ease}
+  #shelfZoomControl.idle{opacity:0;transform:translateY(-50%) translateX(16px);pointer-events:none}
+}
+

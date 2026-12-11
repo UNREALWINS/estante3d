@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js']
   workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
@@ -2141,8 +2141,13 @@ jobs:
           assert '</head>' in s, 'tag </head> nao encontrada'
           block = '<style id="jax-visual-upgrade">\n' + css + '\n</style>\n'
           s = s.replace('</head>', block + '</head>', 1)
+          jsp = pathlib.Path('visual-upgrade.js')
+          js = ''
+          if jsp.exists() and '</body>' in s and 'jax-visual-js' not in s:
+              js = jsp.read_text(encoding='utf-8')
+              s = s.replace('</body>', '<script id="jax-visual-js">\n' + js + '\n</script>\n</body>', 1)
           p.write_text(s, encoding='utf-8')
-          print('Acabamento visual aplicado:', len(css), 'bytes de CSS')
+          print('Acabamento visual aplicado:', len(css), 'bytes de CSS +', len(js), 'bytes de JS')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
