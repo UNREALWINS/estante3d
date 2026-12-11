@@ -1971,6 +1971,8 @@ jobs:
           .stretch-art .front,.stretch-art .spine,.stretch-art .cf,
           .stretch-art .art,.stretch-art .spine-paper{background-size:100% 100%!important}
           .stretch-art img{object-fit:fill!important}
+          .stretch-longbox-front>img{left:50%!important;top:50%!important;width:100%!important;height:100%!important;object-fit:fill!important;transform:translate(-50%,-50%)!important}
+          .stretch-longbox-front>.art{inset:0!important;width:100%!important;height:100%!important;transform:none!important;background-size:100% 100%!important}
           #gameStretchToggle{margin-top:8px;width:100%}
           </style></head>''',1)
           # Cap mobile virtualization by item count as well as physical width.
@@ -1982,6 +1984,16 @@ jobs:
           let STRETCH_GAMES=new Set();
           try{STRETCH_GAMES=new Set(JSON.parse(localStorage.getItem("shelf.stretch.games")||"[]"));}catch(_){}
           function gameStretch(g){return !!g&&STRETCH_GAMES.has(ovrKey(g));}
+          function stretchLongboxFront(front,g){
+            if(!front||!gameStretch(g)||g.key!=="ps1"||physicalCaseSpec(g).h<=150)return;
+            front.classList.add("stretch-longbox-front");
+            front.style.backgroundSize="100% 100%";
+            const fill=()=>{
+              for(const img of front.querySelectorAll(":scope > img"))Object.assign(img.style,{left:"50%",top:"50%",width:"100%",height:"100%",objectFit:"fill",transform:"translate(-50%,-50%)"});
+              for(const art of front.querySelectorAll(":scope > .art"))Object.assign(art.style,{left:"0",right:"0",top:"0",bottom:"0",width:"100%",height:"100%",transform:"none",backgroundSize:"100% 100%"});
+            };
+            fill();for(const img of front.querySelectorAll(":scope > img"))img.addEventListener("load",fill,{once:true});
+          }
           function alignJewelFront(front,g){
             const spec=physicalCaseSpec(g);
             const jewel=(spec.jewel===true||JEWEL_CASE_PLATFORMS.has(g.key))&&spec.jewel!==false&&!/longbox/i.test(g.t||"");
@@ -2004,13 +2016,13 @@ jobs:
           }
           '''
           s=s.replace('function makeBox(L){',stretch_js+'\nfunction makeBox(L){',1)
-          s=s.replace('  box.append(rear,back,cover,top,bot,spn);','  if(gameStretch(game))box.classList.add("stretch-art");\n  alignJewelFront(cover,game);\n  box.append(rear,back,cover,top,bot,spn);',1)
-          s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  if(gameStretch(g))cube.classList.add("stretch-art");\n  alignJewelFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);',1)
+          s=s.replace('  box.append(rear,back,cover,top,bot,spn);','  if(gameStretch(game))box.classList.add("stretch-art");\n  alignJewelFront(cover,game);\n  stretchLongboxFront(cover,game);\n  box.append(rear,back,cover,top,bot,spn);',1)
+          s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  if(gameStretch(g))cube.classList.add("stretch-art");\n  alignJewelFront(front,g);\n  stretchLongboxFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);',1)
           stretch_controls=r'''
           const gameStretchToggle=document.createElement("button");gameStretchToggle.id="gameStretchToggle";gameStretchToggle.className="ui";gameStretchToggle.type="button";
           function selectedGame(){return selected==null?null:view[selected];}
           function syncStretchControl(){const g=selectedGame(),on=gameStretch(g);gameStretchToggle.hidden=!g;gameStretchToggle.textContent=(on?"✓ ":"")+"Esticar artes deste jogo";gameStretchToggle.classList.toggle("active",on);gameStretchToggle.setAttribute("aria-pressed",String(on));}
-          gameStretchToggle.addEventListener("click",()=>{const g=selectedGame();if(!g)return;const key=ovrKey(g);STRETCH_GAMES.has(key)?STRETCH_GAMES.delete(key):STRETCH_GAMES.add(key);try{localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));}catch(_){}const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);buildCube(g,SPECS[g.key]||SPECS.pc,document.getElementById("dCover"));syncStretchControl();});
+          gameStretchToggle.addEventListener("click",()=>{const g=selectedGame();if(!g)return;const key=ovrKey(g);STRETCH_GAMES.has(key)?STRETCH_GAMES.delete(key):STRETCH_GAMES.add(key);try{localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));}catch(_){}const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);buildCube(g,physicalCaseSpec(g),document.getElementById("dCover"));syncStretchControl();});
           document.querySelector("#detail .ovr").appendChild(gameStretchToggle);
           const originalSelect=select;select=function(idx){originalSelect(idx);syncStretchControl();};
           syncStretchControl();
