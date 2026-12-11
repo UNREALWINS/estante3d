@@ -3,6 +3,14 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
+[[durable_objects.bindings]]
+name = "SHELF_STORE"
+class_name = "ShelfStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShelfStore"]
+
 [[ratelimits]]
 name = "SEARCH_LIMITER"
 namespace_id = "1001"
