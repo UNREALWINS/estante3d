@@ -78,6 +78,15 @@ export default {async fetch(req,env){
    const UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
    const AL="pt-BR,pt;q=0.9,en;q=0.8";
    const decode=x=>String(x||"").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">");
+   async function googleCse(){
+    if(!env.GOOGLE_API_KEY||!env.GOOGLE_CX)return null;
+    const api=new URL("https://www.googleapis.com/customsearch/v1");
+    for(const [k,v] of Object.entries({key:env.GOOGLE_API_KEY,cx:env.GOOGLE_CX,searchType:"image",num:"10",safe:"off",q}))api.searchParams.set(k,v);
+    const r=await fetch(api.toString(),{headers:{Accept:"application/json"}});
+    if(!r.ok)return null;
+    const j=await r.json();
+    return (Array.isArray(j.items)?j.items:[]).map(it=>({thumb:String((it.image&&it.image.thumbnailLink)||it.link||""),full:String(it.link||""),title:String(it.title||"").slice(0,140),w:(it.image&&it.image.width)||0,h:(it.image&&it.image.height)||0}));
+   }
    async function bing(){
     const res=await fetch("https://www.bing.com/images/search?q="+encodeURIComponent(q)+"&form=HDRSC2&first=1&count=35",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
     if(!res.ok)return [];
@@ -92,11 +101,12 @@ export default {async fetch(req,env){
     while((m=re.exec(html))&&out.length<40){try{const o=JSON.parse(decode(m[1]));const si=o["serp-item"];if(!si)continue;let full=si.img_href||"";let thumb=(si.preview&&si.preview[0]&&si.preview[0].url)||full;if(thumb&&thumb.startsWith("//"))thumb="https:"+thumb;if(full&&full.startsWith("//"))full="https:"+full;if(thumb)out.push({thumb,full:full||thumb,title:String((si.snippet&&si.snippet.title)||"").slice(0,140)});}catch(_){}}
     return out;
    }
-   let results=[],usedSource="";
-   try{results=await bing();usedSource="bing";}catch(_){}
-   if(!results.length){try{const y=await yandex();if(y.length){results=y;usedSource="yandex";}}catch(_){}}
-   results=results.filter(x=>/^https:\/\//.test(x.thumb)).slice(0,30);
-   if(!results.length)return reply({error:"Nenhuma imagem encontrada (as fontes podem estar bloqueando o servidor)"},502);
+   let results=null,usedSource="";
+   try{const g=await googleCse();if(g&&g.length){results=g;usedSource="google";}}catch(_){}
+   if(!results){try{const bg=await bing();if(bg.length){results=bg;usedSource="bing";}}catch(_){}}
+   if(!results){try{const y=await yandex();if(y.length){results=y;usedSource="yandex";}}catch(_){}}
+   results=(results||[]).filter(x=>/^https:\/\//.test(x.thumb)).slice(0,30);
+   if(!results.length)return reply({error:"Nenhuma imagem encontrada"+(env.GOOGLE_API_KEY?".":" — configure a API do Google (GOOGLE_API_KEY/GOOGLE_CX) para resultados confiaveis.")},502);
    return reply({results,source:usedSource});
   }
   if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
