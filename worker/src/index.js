@@ -76,17 +76,28 @@ export default {async fetch(req,env){
    if(q.length<2||q.length>140)return reply({error:"Pesquisa de 2 a 140 caracteres"},400);
    stage="busca de imagens na web";
    const UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
-   const home=await fetch("https://duckduckgo.com/?q="+encodeURIComponent(q)+"&iax=images&ia=images",{headers:{"User-Agent":UA,"Accept":"text/html"}});
-   const html=await home.text();
-   const vm=html.match(/vqd=["']?([\d-]+)["']?/)||html.match(/vqd=([\d-]+)/);
-   if(!vm)return reply({error:"Busca de imagens indisponível"},502);
-   const api=new URL("https://duckduckgo.com/i.js");
-   for(const [k,v] of Object.entries({l:"br-pt",o:"json",q:q,vqd:vm[1],f:",,,,,",p:"1"}))api.searchParams.set(k,v);
-   const r=await fetch(api.toString(),{headers:{"User-Agent":UA,"Accept":"application/json","Referer":"https://duckduckgo.com/"}});
-   if(!r.ok)return reply({error:"Busca de imagens indisponível ("+r.status+")"},502);
-   const data=await r.json();
-   const results=(Array.isArray(data.results)?data.results:[]).slice(0,30).map(it=>({thumb:String(it.thumbnail||""),full:String(it.image||""),title:String(it.title||"").slice(0,140),w:Number(it.width)||0,h:Number(it.height)||0})).filter(x=>/^https:\/\//.test(x.thumb));
-   return reply({results});
+   const AL="pt-BR,pt;q=0.9,en;q=0.8";
+   const decode=x=>String(x||"").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">");
+   async function bing(){
+    const res=await fetch("https://www.bing.com/images/search?q="+encodeURIComponent(q)+"&form=HDRSC2&first=1&count=35",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
+    if(!res.ok)return [];
+    const html=await res.text();const out=[];const re=/m="(\{[^"]+\})"/g;let m;
+    while((m=re.exec(html))&&out.length<30){try{const o=JSON.parse(decode(m[1]));const thumb=o.turl||o.murl,full=o.murl||o.turl;if(thumb)out.push({thumb,full,title:String(o.t||"").slice(0,140)});}catch(_){}}
+    return out;
+   }
+   async function yandex(){
+    const res=await fetch("https://yandex.com/images/search?text="+encodeURIComponent(q)+"&isize=medium",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
+    if(!res.ok)return [];
+    const html=await res.text();const out=[];const re=/data-bem="([^"]+)"/g;let m;
+    while((m=re.exec(html))&&out.length<40){try{const o=JSON.parse(decode(m[1]));const si=o["serp-item"];if(!si)continue;let full=si.img_href||"";let thumb=(si.preview&&si.preview[0]&&si.preview[0].url)||full;if(thumb&&thumb.startsWith("//"))thumb="https:"+thumb;if(full&&full.startsWith("//"))full="https:"+full;if(thumb)out.push({thumb,full:full||thumb,title:String((si.snippet&&si.snippet.title)||"").slice(0,140)});}catch(_){}}
+    return out;
+   }
+   let results=[],usedSource="";
+   try{results=await bing();usedSource="bing";}catch(_){}
+   if(!results.length){try{const y=await yandex();if(y.length){results=y;usedSource="yandex";}}catch(_){}}
+   results=results.filter(x=>/^https:\/\//.test(x.thumb)).slice(0,30);
+   if(!results.length)return reply({error:"Nenhuma imagem encontrada (as fontes podem estar bloqueando o servidor)"},502);
+   return reply({results,source:usedSource});
   }
   if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
   if(u.pathname==="/search"){
