@@ -1527,7 +1527,24 @@ jobs:
           #coverSearchCandidates img{width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px}
           #detail.open{overflow:auto;align-items:flex-start}
           #detail .card{margin:auto;overflow:visible;flex-shrink:0}
-          @media(max-width:600px){#shelfUpdated{font-size:9px;bottom:3px;right:6px}}
+          #webCoverOverlay{position:fixed;inset:0;z-index:40;display:none;background:rgba(6,8,12,.72);backdrop-filter:blur(3px);padding:3vh 2vw;box-sizing:border-box}
+          #webCoverOverlay.open{display:flex;align-items:center;justify-content:center}
+          #webCoverModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
+          #webCoverModal header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+          #webCoverModal header strong{font-size:15px;color:var(--ink)}
+          #webCoverClose{background:#ffffff14;border:1px solid var(--line);color:var(--ink);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;line-height:1;flex:0 0 auto}
+          #webCoverControls{display:flex;gap:8px;flex-wrap:wrap}
+          #webCoverControls input{flex:1 1 220px;min-width:0}
+          #webCoverControls button{flex:0 0 auto}
+          #webCoverTabs{display:flex;gap:6px}
+          .wc-tab{flex:1 1 0;padding:8px 10px;border:1px solid var(--line);background:#ffffff0a;color:var(--ink);border-radius:9px;cursor:pointer;font-size:13px}
+          .wc-tab.wc-on{background:var(--accent);border-color:var(--accent);color:#0a0a0a;font-weight:700}
+          #webCoverStatus{color:#ffffffaa;min-height:16px}
+          #webCoverResults{flex:1 1 auto;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-content:start;padding:2px}
+          .wc-card{padding:0;border:2px solid transparent;background:#0c0f14;border-radius:8px;cursor:pointer;overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:3/4}
+          .wc-card:hover{border-color:var(--accent)}
+          .wc-card img{width:100%;height:100%;object-fit:contain;display:block}
+          @media(max-width:600px){#shelfUpdated{font-size:9px;bottom:3px;right:6px}#webCoverModal{width:96vw;max-height:94vh;padding:12px}#webCoverResults{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}}
           </style>'''
           s=s.replace('</head>',cover_tools_css+'</head>',1)
           cover_tools_js=r'''
@@ -1544,34 +1561,67 @@ jobs:
           liveBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="ssAccess" class="ui" type="password" placeholder="Código de acesso (SEARCH_TOKEN)" autocomplete="off" aria-label="Código de acesso ScreenScraper"><select id="ssPlatform" class="ui" aria-label="Plataforma ScreenScraper"><option value="3">NES / Famicom</option><option value="26">Atari 2600</option><option value="57">PS1</option><option value="58">PS2</option><option value="142">Neo Geo AES</option><option value="9">Game Boy</option><option value="10">Game Boy Color</option><option value="12">Game Boy Advance</option></select><button type="button" class="ui" id="ssLiveSearch">Buscar no ScreenScraper</button></div><small id="ssLiveStatus" role="status"></small><div id="ssLiveResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;max-height:36vh;overflow:auto"></div>';
           coverSearchPanel.insertBefore(liveBox,document.getElementById("coverSearchLinks"));
           const ssAccess=document.getElementById("ssAccess"),ssPlatform=document.getElementById("ssPlatform"),ssLiveStatus=document.getElementById("ssLiveStatus"),ssLiveResults=document.getElementById("ssLiveResults"),ssLiveButton=document.getElementById("ssLiveSearch");
-          const webBox=document.createElement("section");webBox.id="webCoverBox";webBox.style.cssText="display:flex;flex-direction:column;gap:6px;margin-top:4px";
-          webBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="ui" id="webCoverSearch">🌐 Buscar capa na web</button><small id="webCoverStatus" role="status" style="color:#ffffff88"></small></div><div id="webCoverResults" style="display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto"></div>';
-          coverSearchPanel.insertBefore(webBox,document.getElementById("coverSearchLinks"));
-          const webCoverSearch=document.getElementById("webCoverSearch"),webCoverStatus=document.getElementById("webCoverStatus"),webCoverResults=document.getElementById("webCoverResults");
-          async function runWebCoverSearch(){
+          // Botão de busca na web, lado a lado com o do ScreenScraper.
+          const webCoverSearch=document.createElement("button");
+          webCoverSearch.type="button";webCoverSearch.className="ui";webCoverSearch.id="webCoverSearch";webCoverSearch.textContent="🌐 Buscar na web";
+          ssLiveButton.insertAdjacentElement("afterend",webCoverSearch);
+          // Overlay grande para os resultados da web, fora do box de detalhe.
+          const webOverlay=document.createElement("div");webOverlay.id="webCoverOverlay";
+          webOverlay.innerHTML='<div id="webCoverModal"><header><strong>Buscar imagem na web</strong><button type="button" id="webCoverClose" aria-label="Fechar">✕</button></header><div id="webCoverControls"><input id="webCoverQuery" class="ui" placeholder="Nome do jogo, edição, plataforma…" aria-label="Termo de busca"><button type="button" class="ui" id="webCoverGo">Buscar</button></div><div id="webCoverTabs" role="tablist"><button type="button" class="wc-tab wc-on" data-mode="front">Frente</button><button type="button" class="wc-tab" data-mode="spine">Lombada</button><button type="button" class="wc-tab" data-mode="back">Verso</button></div><small id="webCoverStatus" role="status"></small><div id="webCoverResults"></div></div>';
+          document.body.appendChild(webOverlay);
+          const webCoverQuery=document.getElementById("webCoverQuery"),webCoverStatus=document.getElementById("webCoverStatus"),webCoverResults=document.getElementById("webCoverResults"),webCoverGo=document.getElementById("webCoverGo");
+          const faceLabel={front:"Frente",spine:"Lombada",back:"Verso"};
+          let webMode="front",webSeq=0;
+          function openWebOverlay(){
             if(selected==null)return;
-            const g=view[selected],key=ovrKey(g);
-            if(!ssAccess.value.trim()){webCoverStatus.textContent="Informe o código de acesso acima.";return;}
-            const q=(coverQuery.value.trim()||g.t).slice(0,140);
-            webCoverSearch.disabled=true;webCoverStatus.textContent="Buscando na web…";webCoverResults.replaceChildren();
+            if(!ssAccess.value.trim()){coverSearchPanel.classList.add("open");ssLiveStatus.textContent="Informe o código de acesso para buscar.";ssAccess.focus();return;}
+            webCoverQuery.value=(coverQuery.value.trim()||view[selected].t).slice(0,140);
+            webOverlay.classList.add("open");document.body.style.overflow="hidden";
+            runWebCoverSearch(webMode);
+          }
+          function closeWebOverlay(){webOverlay.classList.remove("open");document.body.style.overflow="";webSeq++;}
+          async function runWebCoverSearch(mode){
+            if(selected==null)return;
+            const g=view[selected],key=ovrKey(g);webMode=mode;
+            for(const t of webOverlay.querySelectorAll(".wc-tab"))t.classList.toggle("wc-on",t.dataset.mode===mode);
+            if(!ssAccess.value.trim()){webCoverStatus.textContent="Informe o código de acesso no painel de capas.";return;}
+            const q=(webCoverQuery.value.trim()||g.t).slice(0,140);if(q.length<2)return;
+            const seq=++webSeq;webCoverGo.disabled=true;webCoverStatus.textContent="Buscando "+faceLabel[mode].toLowerCase()+" na web…";webCoverResults.replaceChildren();
             try{
-              const data=await(await liveRequest("/image-search",{q})).json();
-              if(selected==null||ovrKey(view[selected])!==key)return;
+              const data=await(await liveRequest("/image-search",{q,type:mode})).json();
+              if(seq!==webSeq||selected==null||ovrKey(view[selected])!==key)return;
               const items=Array.isArray(data.results)?data.results:[];
-              if(!items.length){webCoverStatus.textContent="Nada encontrado.";return;}
-              webCoverStatus.textContent=items.length+" imagens"+(data.source?" ("+data.source+")":"")+" — clique numa pra usar.";
+              if(!items.length){webCoverStatus.textContent="Nada encontrado para "+faceLabel[mode].toLowerCase()+".";return;}
+              webCoverStatus.textContent=items.length+" resultados"+(data.source?" ("+data.source+")":"")+" — clique para aplicar como "+faceLabel[mode].toLowerCase()+".";
               for(const it of items){
                 const url=it.thumb||it.full;if(!url)continue;
-                const b=document.createElement("button");b.type="button";b.className="ui";b.style.cssText="width:78px;display:flex;flex-direction:column;gap:3px;align-items:center;white-space:normal;font-size:10px;padding:4px";b.title=it.title||"";
-                const im=document.createElement("img");im.src=url;im.alt=it.title||"capa";im.loading="lazy";im.referrerPolicy="no-referrer";im.style.cssText="width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px";im.onerror=()=>{b.remove();};
+                const b=document.createElement("button");b.type="button";b.className="wc-card";b.title=it.title||"";
+                const im=document.createElement("img");im.src=url;im.alt=it.title||"imagem";im.loading="lazy";im.referrerPolicy="no-referrer";im.onerror=()=>b.remove();
                 b.append(im);
-                b.addEventListener("click",()=>{if(selected==null||ovrKey(view[selected])!==key)return;document.getElementById("dOvr").value=url;document.getElementById("dOvrSave").click();webCoverStatus.textContent="Capa aplicada e salva no servidor.";});
+                b.addEventListener("click",()=>applyWebImage(key,webMode,url));
                 webCoverResults.appendChild(b);
               }
-            }catch(e){webCoverStatus.textContent=e.message||"Falha na busca.";}
-            finally{webCoverSearch.disabled=false;}
+            }catch(e){if(seq===webSeq)webCoverStatus.textContent=e.message||"Falha na busca.";}
+            finally{if(seq===webSeq)webCoverGo.disabled=false;}
           }
-          webCoverSearch.addEventListener("click",runWebCoverSearch);
+          async function applyWebImage(key,face,url){
+            if(selected==null||ovrKey(view[selected])!==key)return;
+            const g=view[selected];
+            commitLiveFaces(key,{[face]:url});
+            if(face==="front")document.getElementById("dOvr").value=url;
+            try{buildCube(g,physicalCaseSpec(g),document.getElementById("dCover"));}catch(_){}
+            const idx=selected,old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);
+            webCoverStatus.textContent=faceLabel[face]+" aplicada. Salvando no servidor…";
+            try{await saveGameState(key,{[face]:url});webCoverStatus.textContent=faceLabel[face]+" aplicada e salva no servidor.";}
+            catch(e){webCoverStatus.textContent="Aplicada localmente, mas falhou ao salvar: "+e.message;}
+          }
+          webCoverSearch.addEventListener("click",openWebOverlay);
+          webCoverGo.addEventListener("click",()=>runWebCoverSearch(webMode));
+          webCoverQuery.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();runWebCoverSearch(webMode);}});
+          document.getElementById("webCoverClose").addEventListener("click",closeWebOverlay);
+          webOverlay.addEventListener("click",e=>{if(e.target===webOverlay)closeWebOverlay();});
+          for(const t of webOverlay.querySelectorAll(".wc-tab"))t.addEventListener("click",()=>runWebCoverSearch(t.dataset.mode));
+          document.addEventListener("keydown",e=>{if(e.key==="Escape"&&webOverlay.classList.contains("open"))closeWebOverlay();});
           const liveSystem={nes:"3",fc:"3",atari:"26",ps1:"57",ps2:"58",ngaes:"142",gb:"9",gbc:"10",gba:"12",dc:"23",saturn:"22",md:"1",sms:"2",gg:"21",snes:"4",sfc:"4",n64:"14",gc:"13",wii:"16",wiiu:"18",ds:"15",n3ds:"17",ps3:"59",ps4:"60",psp:"61",vita:"62",xbox:"32",x360:"33",ngcd:"70",pce:"31",segacd:"20",s32x:"19",switch:"225"};
           let liveSystemsLoaded=false;
           const loadSystems=document.createElement("button");loadSystems.type="button";loadSystems.className="ui";loadSystems.textContent="Carregar todas as plataformas";
