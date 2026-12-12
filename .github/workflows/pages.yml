@@ -1518,8 +1518,14 @@ jobs:
           s=s.replace('</body>','<div id="shelfUpdated">Estante 3D · Atualizada em '+stamp+' (Brasília)</div></body>',1)
           cover_tools_css='''<style id="cover-search-tools">
           #shelfUpdated{position:fixed;bottom:5px;right:12px;font:10px/1.2 Arial,sans-serif;color:#ffffff55;z-index:3;pointer-events:none}
-          #coverSearchPanel{margin-top:7px;display:none;gap:6px;flex-direction:column;font-size:12px}
+          #coverSearchPanel{position:fixed;inset:0;z-index:44;display:none;background:rgba(6,8,12,.72);backdrop-filter:blur(3px);padding:3vh 2vw;box-sizing:border-box;align-items:center;justify-content:center;font-size:12px}
           #coverSearchPanel.open{display:flex}
+          #coverSearchModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;overflow:auto;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
+          #coverSearchModal .wc-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+          #coverSearchModal .wc-head strong{font-size:15px;color:var(--ink)}
+          #coverSearchClose{background:#ffffff14;border:1px solid var(--line);color:var(--ink);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;line-height:1;flex:0 0 auto}
+          #ssLiveResults{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important;max-height:none!important}
+          #ssLiveResults img{width:100%!important;height:auto!important;max-height:240px!important;object-fit:contain}
           #coverSearchLinks,#coverSearchCandidates{display:flex;flex-wrap:wrap;gap:6px}
           #coverSearchPanel a{color:var(--ink);font-size:11px;text-decoration:underline;padding:4px}
           #coverSearchPanel input{width:100%;min-width:0}
@@ -1530,8 +1536,8 @@ jobs:
           #webCoverOverlay{position:fixed;inset:0;z-index:40;display:none;background:rgba(6,8,12,.72);backdrop-filter:blur(3px);padding:3vh 2vw;box-sizing:border-box}
           #webCoverOverlay.open{display:flex;align-items:center;justify-content:center}
           #webCoverModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
-          #webCoverModal header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-          #webCoverModal header strong{font-size:15px;color:var(--ink)}
+          .wc-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+          .wc-head strong{font-size:15px;color:var(--ink)}
           #webCoverClose{background:#ffffff14;border:1px solid var(--line);color:var(--ink);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;line-height:1;flex:0 0 auto}
           #webCoverControls{display:flex;gap:8px;flex-wrap:wrap}
           #webCoverControls input{flex:1 1 220px;min-width:0}
@@ -1567,14 +1573,15 @@ jobs:
           ssLiveButton.insertAdjacentElement("afterend",webCoverSearch);
           // Overlay grande para os resultados da web, fora do box de detalhe.
           const webOverlay=document.createElement("div");webOverlay.id="webCoverOverlay";
-          webOverlay.innerHTML='<div id="webCoverModal"><header><strong>Buscar imagem na web</strong><button type="button" id="webCoverClose" aria-label="Fechar">✕</button></header><div id="webCoverControls"><input id="webCoverQuery" class="ui" placeholder="Nome do jogo, edição, plataforma…" aria-label="Termo de busca"><button type="button" class="ui" id="webCoverGo">Buscar</button></div><div id="webCoverTabs" role="tablist"><button type="button" class="wc-tab wc-on" data-mode="front">Frente</button><button type="button" class="wc-tab" data-mode="spine">Lombada</button><button type="button" class="wc-tab" data-mode="back">Verso</button></div><small id="webCoverStatus" role="status"></small><div id="webCoverResults"></div></div>';
+          webOverlay.innerHTML='<div id="webCoverModal"><div class="wc-head"><strong>Buscar imagem na web</strong><button type="button" id="webCoverClose" aria-label="Fechar">✕</button></div><div id="webCoverControls"><input id="webCoverQuery" class="ui" placeholder="Nome do jogo, edição, plataforma…" aria-label="Termo de busca"><button type="button" class="ui" id="webCoverGo">Buscar</button></div><div id="webCoverTabs" role="tablist"><button type="button" class="wc-tab wc-on" data-mode="front">Frente</button><button type="button" class="wc-tab" data-mode="spine">Lombada</button><button type="button" class="wc-tab" data-mode="back">Verso</button></div><small id="webCoverStatus" role="status"></small><div id="webCoverResults"></div></div>';
           document.body.appendChild(webOverlay);
           const webCoverQuery=document.getElementById("webCoverQuery"),webCoverStatus=document.getElementById("webCoverStatus"),webCoverResults=document.getElementById("webCoverResults"),webCoverGo=document.getElementById("webCoverGo");
           const faceLabel={front:"Frente",spine:"Lombada",back:"Verso"};
           let webMode="front",webSeq=0;
           function openWebOverlay(){
             if(selected==null)return;
-            if(!ssAccess.value.trim()){coverSearchPanel.classList.add("open");ssLiveStatus.textContent="Informe o código de acesso para buscar.";ssAccess.focus();return;}
+            if(!ssAccess.value.trim()){coverSearchPanel.classList.add("open");document.body.style.overflow="hidden";ssLiveStatus.textContent="Informe o código de acesso para buscar.";ssAccess.focus();return;}
+            coverSearchPanel.classList.remove("open");
             webCoverQuery.value=(coverQuery.value.trim()||view[selected].t).slice(0,140);
             webOverlay.classList.add("open");document.body.style.overflow="hidden";
             runWebCoverSearch(webMode);
@@ -1622,6 +1629,19 @@ jobs:
           webOverlay.addEventListener("click",e=>{if(e.target===webOverlay)closeWebOverlay();});
           for(const t of webOverlay.querySelectorAll(".wc-tab"))t.addEventListener("click",()=>runWebCoverSearch(t.dataset.mode));
           document.addEventListener("keydown",e=>{if(e.key==="Escape"&&webOverlay.classList.contains("open"))closeWebOverlay();});
+          // ScreenScraper no mesmo estilo de painel grande: embrulha o conteúdo do painel num modal.
+          const coverSearchModal=document.createElement("div");coverSearchModal.id="coverSearchModal";
+          while(coverSearchPanel.firstChild)coverSearchModal.appendChild(coverSearchPanel.firstChild);
+          const coverSearchHead=document.createElement("div");coverSearchHead.className="wc-head";
+          const coverSearchTitle=document.createElement("strong");coverSearchTitle.id="coverSearchTitle";coverSearchTitle.textContent="Buscar no ScreenScraper";
+          const coverSearchClose=document.createElement("button");coverSearchClose.type="button";coverSearchClose.id="coverSearchClose";coverSearchClose.setAttribute("aria-label","Fechar");coverSearchClose.textContent="✕";
+          coverSearchHead.append(coverSearchTitle,coverSearchClose);
+          coverSearchModal.insertBefore(coverSearchHead,coverSearchModal.firstChild);
+          coverSearchPanel.appendChild(coverSearchModal);
+          function closeCoverSearch(){coverSearchPanel.classList.remove("open");if(!webOverlay.classList.contains("open"))document.body.style.overflow="";}
+          coverSearchClose.addEventListener("click",closeCoverSearch);
+          coverSearchPanel.addEventListener("click",e=>{if(e.target===coverSearchPanel)closeCoverSearch();});
+          document.addEventListener("keydown",e=>{if(e.key==="Escape"&&coverSearchPanel.classList.contains("open"))closeCoverSearch();});
           const liveSystem={nes:"3",fc:"3",atari:"26",ps1:"57",ps2:"58",ngaes:"142",gb:"9",gbc:"10",gba:"12",dc:"23",saturn:"22",md:"1",sms:"2",gg:"21",snes:"4",sfc:"4",n64:"14",gc:"13",wii:"16",wiiu:"18",ds:"15",n3ds:"17",ps3:"59",ps4:"60",psp:"61",vita:"62",xbox:"32",x360:"33",ngcd:"70",pce:"31",segacd:"20",s32x:"19",switch:"225"};
           let liveSystemsLoaded=false;
           const loadSystems=document.createElement("button");loadSystems.type="button";loadSystems.className="ui";loadSystems.textContent="Carregar todas as plataformas";
@@ -1871,6 +1891,8 @@ jobs:
             spineSearch=findSpine;
             if(coverSearchKey!==key){coverSearchKey=key;coverQuery.value=g.t;ssPlatform.value=liveSystem[g.key]||"";}
             coverSearchPanel.classList.toggle("open",!close);
+            coverSearchTitle.textContent=findSpine?"Buscar lombadas na internet":"Buscar no ScreenScraper";
+            document.body.style.overflow=coverSearchPanel.classList.contains("open")?"hidden":"";
             if(close){clearLiveResults();return;}
             updateCoverSearch();refreshLiveSystems();
             if(ssPlatform.value&&ssAccess.value.trim())ssLiveButton.click();
@@ -1878,7 +1900,7 @@ jobs:
           coverSearchButton.addEventListener("click",()=>openArtworkSearch(false));
           spineSearchButton.addEventListener("click",()=>openArtworkSearch(true));
           coverQuery.addEventListener("input",updateCoverSearch);
-          function resetCoverSearch(){coverSearchPanel.classList.remove("open");coverSearchKey=null;clearLiveResults();}
+          function resetCoverSearch(){coverSearchPanel.classList.remove("open");if(!webOverlay.classList.contains("open"))document.body.style.overflow="";coverSearchKey=null;clearLiveResults();}
           let onlyMissingCovers=false;
           const missingButton=document.createElement("button");missingButton.type="button";missingButton.className="ui";missingButton.textContent="Sem capa";
           document.getElementById("btnOnlyCov").insertAdjacentElement("afterend",missingButton);
