@@ -78,35 +78,57 @@ export default {async fetch(req,env){
    const UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
    const AL="pt-BR,pt;q=0.9,en;q=0.8";
    const decode=x=>String(x||"").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">");
-   async function googleCse(){
-    if(!env.GOOGLE_API_KEY||!env.GOOGLE_CX)return null;
-    const api=new URL("https://www.googleapis.com/customsearch/v1");
-    for(const [k,v] of Object.entries({key:env.GOOGLE_API_KEY,cx:env.GOOGLE_CX,searchType:"image",num:"10",safe:"off",q}))api.searchParams.set(k,v);
-    const r=await fetch(api.toString(),{headers:{Accept:"application/json"}});
+   async function steamgrid(){
+    if(!env.STEAMGRIDDB_KEY)return null;
+    const h={Authorization:"Bearer "+env.STEAMGRIDDB_KEY,Accept:"application/json"};
+    const sr=await fetch("https://www.steamgriddb.com/api/v2/search/autocomplete/"+encodeURIComponent(q),{headers:h});
+    if(!sr.ok)return null;
+    const sj=await sr.json();
+    const games=(sj&&Array.isArray(sj.data))?sj.data.slice(0,3):[];
+    if(!games.length)return [];
+    const out=[];
+    for(const gm of games){
+     if(out.length>=24)break;
+     try{
+      const gr=await fetch("https://www.steamgriddb.com/api/v2/grids/game/"+gm.id+"?dimensions=600x900,342x482,660x930&nsfw=any&limit=20",{headers:h});
+      if(!gr.ok)continue;
+      const gj=await gr.json();
+      for(const it of (gj&&Array.isArray(gj.data)?gj.data:[])){
+       if(it.url)out.push({thumb:String(it.thumb||it.url),full:String(it.url),title:String(gm.name||"").slice(0,140),w:it.width||0,h:it.height||0});
+       if(out.length>=24)break;
+      }
+     }catch(_){}
+    }
+    return out;
+   }
+   async function brave(){
+    if(!env.BRAVE_KEY)return null;
+    const r=await fetch("https://api.search.brave.com/res/v1/images/search?count=20&q="+encodeURIComponent(q+" game cover"),{headers:{"X-Subscription-Token":env.BRAVE_KEY,"Accept":"application/json","Accept-Language":AL}});
     if(!r.ok)return null;
     const j=await r.json();
-    return (Array.isArray(j.items)?j.items:[]).map(it=>({thumb:String((it.image&&it.image.thumbnailLink)||it.link||""),full:String(it.link||""),title:String(it.title||"").slice(0,140),w:(it.image&&it.image.width)||0,h:(it.image&&it.image.height)||0}));
+    return (j&&Array.isArray(j.results)?j.results:[]).map(it=>({thumb:String((it.thumbnail&&it.thumbnail.src)||(it.properties&&it.properties.url)||""),full:String((it.properties&&it.properties.url)||it.url||""),title:String(it.title||"").slice(0,140)}));
    }
    async function bing(){
-    const res=await fetch("https://www.bing.com/images/search?q="+encodeURIComponent(q)+"&form=HDRSC2&first=1&count=35",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
+    const res=await fetch("https://www.bing.com/images/search?q="+encodeURIComponent(q+" game cover")+"&form=HDRSC2&first=1&count=35",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
     if(!res.ok)return [];
     const html=await res.text();const out=[];const re=/m="(\{[^"]+\})"/g;let m;
     while((m=re.exec(html))&&out.length<30){try{const o=JSON.parse(decode(m[1]));const thumb=o.turl||o.murl,full=o.murl||o.turl;if(thumb)out.push({thumb,full,title:String(o.t||"").slice(0,140)});}catch(_){}}
     return out;
    }
    async function yandex(){
-    const res=await fetch("https://yandex.com/images/search?text="+encodeURIComponent(q)+"&isize=medium",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
+    const res=await fetch("https://yandex.com/images/search?text="+encodeURIComponent(q+" game cover")+"&isize=medium",{headers:{"User-Agent":UA,"Accept":"text/html","Accept-Language":AL}});
     if(!res.ok)return [];
     const html=await res.text();const out=[];const re=/data-bem="([^"]+)"/g;let m;
     while((m=re.exec(html))&&out.length<40){try{const o=JSON.parse(decode(m[1]));const si=o["serp-item"];if(!si)continue;let full=si.img_href||"";let thumb=(si.preview&&si.preview[0]&&si.preview[0].url)||full;if(thumb&&thumb.startsWith("//"))thumb="https:"+thumb;if(full&&full.startsWith("//"))full="https:"+full;if(thumb)out.push({thumb,full:full||thumb,title:String((si.snippet&&si.snippet.title)||"").slice(0,140)});}catch(_){}}
     return out;
    }
    let results=null,usedSource="";
-   try{const g=await googleCse();if(g&&g.length){results=g;usedSource="google";}}catch(_){}
+   try{const s1=await steamgrid();if(s1&&s1.length){results=s1;usedSource="steamgriddb";}}catch(_){}
+   if(!results){try{const b=await brave();if(b&&b.length){results=b;usedSource="brave";}}catch(_){}}
    if(!results){try{const bg=await bing();if(bg.length){results=bg;usedSource="bing";}}catch(_){}}
    if(!results){try{const y=await yandex();if(y.length){results=y;usedSource="yandex";}}catch(_){}}
    results=(results||[]).filter(x=>/^https:\/\//.test(x.thumb)).slice(0,30);
-   if(!results.length)return reply({error:"Nenhuma imagem encontrada"+(env.GOOGLE_API_KEY?".":" — configure a API do Google (GOOGLE_API_KEY/GOOGLE_CX) para resultados confiaveis.")},502);
+   if(!results.length)return reply({error:"Nenhuma imagem encontrada para esse termo."},502);
    return reply({results,source:usedSource});
   }
   if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
