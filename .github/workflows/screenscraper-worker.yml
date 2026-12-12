@@ -27,6 +27,8 @@ jobs:
           SS_USER: ${{ secrets.SS_USER }}
           SS_PASSWORD: ${{ secrets.SS_PASSWORD }}
           SEARCH_TOKEN: ${{ secrets.SEARCH_TOKEN }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_CX: ${{ secrets.GOOGLE_CX }}
         run: |
           set -eu
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
@@ -35,4 +37,7 @@ jobs:
           npx --yes wrangler@4 deploy
           for name in SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
             printf '%s' "${!name}" | npx --yes wrangler@4 secret put "$name"
+          done
+          for name in GOOGLE_API_KEY GOOGLE_CX; do
+            if [ -n "${!name:-}" ]; then printf '%s' "${!name}" | npx --yes wrangler@4 secret put "$name"; fi
           done
