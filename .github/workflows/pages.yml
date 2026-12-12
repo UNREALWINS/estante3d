@@ -1552,14 +1552,14 @@ jobs:
             if(selected==null)return;
             const g=view[selected],key=ovrKey(g);
             if(!ssAccess.value.trim()){webCoverStatus.textContent="Informe o código de acesso acima.";return;}
-            const q=((coverQuery.value.trim()||(g.t+" "+g.p))+" cover box art").slice(0,140);
+            const q=((coverQuery.value.trim()||g.t)+" video game cover").slice(0,140);
             webCoverSearch.disabled=true;webCoverStatus.textContent="Buscando na web…";webCoverResults.replaceChildren();
             try{
               const data=await(await liveRequest("/image-search",{q})).json();
               if(selected==null||ovrKey(view[selected])!==key)return;
               const items=Array.isArray(data.results)?data.results:[];
               if(!items.length){webCoverStatus.textContent="Nada encontrado.";return;}
-              webCoverStatus.textContent=items.length+" imagens — clique numa pra usar como capa.";
+              webCoverStatus.textContent=items.length+" imagens para \""+q+"\" — clique numa pra usar.";
               for(const it of items){
                 const url=it.thumb||it.full;if(!url)continue;
                 const b=document.createElement("button");b.type="button";b.className="ui";b.style.cssText="width:78px;display:flex;flex-direction:column;gap:3px;align-items:center;white-space:normal;font-size:10px;padding:4px";b.title=it.title||"";
