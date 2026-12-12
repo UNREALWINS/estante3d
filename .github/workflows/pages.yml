@@ -1544,6 +1544,34 @@ jobs:
           liveBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="ssAccess" class="ui" type="password" placeholder="Código de acesso (SEARCH_TOKEN)" autocomplete="off" aria-label="Código de acesso ScreenScraper"><select id="ssPlatform" class="ui" aria-label="Plataforma ScreenScraper"><option value="3">NES / Famicom</option><option value="26">Atari 2600</option><option value="57">PS1</option><option value="58">PS2</option><option value="142">Neo Geo AES</option><option value="9">Game Boy</option><option value="10">Game Boy Color</option><option value="12">Game Boy Advance</option></select><button type="button" class="ui" id="ssLiveSearch">Buscar no ScreenScraper</button></div><small id="ssLiveStatus" role="status"></small><div id="ssLiveResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;max-height:36vh;overflow:auto"></div>';
           coverSearchPanel.insertBefore(liveBox,document.getElementById("coverSearchLinks"));
           const ssAccess=document.getElementById("ssAccess"),ssPlatform=document.getElementById("ssPlatform"),ssLiveStatus=document.getElementById("ssLiveStatus"),ssLiveResults=document.getElementById("ssLiveResults"),ssLiveButton=document.getElementById("ssLiveSearch");
+          const webBox=document.createElement("section");webBox.id="webCoverBox";webBox.style.cssText="display:flex;flex-direction:column;gap:6px;margin-top:4px";
+          webBox.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="ui" id="webCoverSearch">🌐 Buscar capa na web</button><small id="webCoverStatus" role="status" style="color:#ffffff88"></small></div><div id="webCoverResults" style="display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto"></div>';
+          coverSearchPanel.insertBefore(webBox,document.getElementById("coverSearchLinks"));
+          const webCoverSearch=document.getElementById("webCoverSearch"),webCoverStatus=document.getElementById("webCoverStatus"),webCoverResults=document.getElementById("webCoverResults");
+          async function runWebCoverSearch(){
+            if(selected==null)return;
+            const g=view[selected],key=ovrKey(g);
+            if(!ssAccess.value.trim()){webCoverStatus.textContent="Informe o código de acesso acima.";return;}
+            const q=(coverQuery.value.trim()||(g.t+" "+g.p)).slice(0,140);
+            webCoverSearch.disabled=true;webCoverStatus.textContent="Buscando na web…";webCoverResults.replaceChildren();
+            try{
+              const data=await(await liveRequest("/image-search",{q})).json();
+              if(selected==null||ovrKey(view[selected])!==key)return;
+              const items=Array.isArray(data.results)?data.results:[];
+              if(!items.length){webCoverStatus.textContent="Nada encontrado.";return;}
+              webCoverStatus.textContent=items.length+" imagens — clique numa pra usar como capa.";
+              for(const it of items){
+                const url=it.thumb||it.full;if(!url)continue;
+                const b=document.createElement("button");b.type="button";b.className="ui";b.style.cssText="width:78px;display:flex;flex-direction:column;gap:3px;align-items:center;white-space:normal;font-size:10px;padding:4px";b.title=it.title||"";
+                const im=document.createElement("img");im.src=url;im.alt=it.title||"capa";im.loading="lazy";im.referrerPolicy="no-referrer";im.style.cssText="width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px";im.onerror=()=>{b.remove();};
+                b.append(im);
+                b.addEventListener("click",()=>{if(selected==null||ovrKey(view[selected])!==key)return;document.getElementById("dOvr").value=url;document.getElementById("dOvrSave").click();webCoverStatus.textContent="Capa aplicada e salva no servidor.";});
+                webCoverResults.appendChild(b);
+              }
+            }catch(e){webCoverStatus.textContent=e.message||"Falha na busca.";}
+            finally{webCoverSearch.disabled=false;}
+          }
+          webCoverSearch.addEventListener("click",runWebCoverSearch);
           const liveSystem={nes:"3",fc:"3",atari:"26",ps1:"57",ps2:"58",ngaes:"142",gb:"9",gbc:"10",gba:"12",dc:"23",saturn:"22",md:"1",sms:"2",gg:"21",snes:"4",sfc:"4",n64:"14",gc:"13",wii:"16",wiiu:"18",ds:"15",n3ds:"17",ps3:"59",ps4:"60",psp:"61",vita:"62",xbox:"32",x360:"33",ngcd:"70",pce:"31",segacd:"20",s32x:"19",switch:"225"};
           let liveSystemsLoaded=false;
           const loadSystems=document.createElement("button");loadSystems.type="button";loadSystems.className="ui";loadSystems.textContent="Carregar todas as plataformas";

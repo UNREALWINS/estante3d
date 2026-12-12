@@ -71,6 +71,23 @@ export default {async fetch(req,env){
    if(!items.length)return reply({error:"Lista de plataformas vazia"},502);
    systemCache={at:Date.now(),items};return reply({systems:items});
   }
+  if(u.pathname==="/image-search"){
+   const q=(u.searchParams.get("q")||"").trim();
+   if(q.length<2||q.length>140)return reply({error:"Pesquisa de 2 a 140 caracteres"},400);
+   stage="busca de imagens na web";
+   const UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
+   const home=await fetch("https://duckduckgo.com/?q="+encodeURIComponent(q)+"&iax=images&ia=images",{headers:{"User-Agent":UA,"Accept":"text/html"}});
+   const html=await home.text();
+   const vm=html.match(/vqd=["']?([\d-]+)["']?/)||html.match(/vqd=([\d-]+)/);
+   if(!vm)return reply({error:"Busca de imagens indisponível"},502);
+   const api=new URL("https://duckduckgo.com/i.js");
+   for(const [k,v] of Object.entries({l:"br-pt",o:"json",q:q,vqd:vm[1],f:",,,,,",p:"1"}))api.searchParams.set(k,v);
+   const r=await fetch(api.toString(),{headers:{"User-Agent":UA,"Accept":"application/json","Referer":"https://duckduckgo.com/"}});
+   if(!r.ok)return reply({error:"Busca de imagens indisponível ("+r.status+")"},502);
+   const data=await r.json();
+   const results=(Array.isArray(data.results)?data.results:[]).slice(0,30).map(it=>({thumb:String(it.thumbnail||""),full:String(it.image||""),title:String(it.title||"").slice(0,140),w:Number(it.width)||0,h:Number(it.height)||0})).filter(x=>/^https:\/\//.test(x.thumb));
+   return reply({results});
+  }
   if(!/^\d{1,6}$/.test(system))return reply({error:"Plataforma inválida"},400);
   if(u.pathname==="/search"){
    const q=(u.searchParams.get("q")||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g," ").replace(/\s+/g," ").trim();if(q.length<2||q.length>100)return reply({error:"Pesquisa de 2 a 100 caracteres"},400);
