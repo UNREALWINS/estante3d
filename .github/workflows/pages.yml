@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js']
   workflow_dispatch:
 permissions:
   contents: read
@@ -2299,6 +2299,24 @@ jobs:
               s = s.replace('</body>', '<script id="jax-visual-js">\n' + js + '\n</script>\n</body>', 1)
           p.write_text(s, encoding='utf-8')
           print('Acabamento visual aplicado:', len(css), 'bytes de CSS +', len(js), 'bytes de JS')
+          PY
+      - name: Aplicar tela de acesso (Jax)
+        run: |
+          python - <<'PY'
+          import pathlib
+          p = pathlib.Path('site/index.html')
+          s = p.read_text(encoding='utf-8')
+          if 'gamer-gate' in s:
+              print('Tela de acesso ja presente, pulando.')
+          elif '</head>' in s and '<body>' in s and pathlib.Path('gate.css').exists() and pathlib.Path('gate.js').exists():
+              css = pathlib.Path('gate.css').read_text(encoding='utf-8')
+              js = pathlib.Path('gate.js').read_text(encoding='utf-8')
+              s = s.replace('</head>', '<style id="gamer-gate">\n' + css + '\n</style>\n</head>', 1)
+              s = s.replace('<body>', '<body>\n<script id="jax-gate">\n' + js + '\n</script>', 1)
+              p.write_text(s, encoding='utf-8')
+              print('Tela de acesso aplicada:', len(css), 'bytes de CSS +', len(js), 'bytes de JS')
+          else:
+              print('Tela de acesso: arquivos ou tags ausentes, pulando.')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:

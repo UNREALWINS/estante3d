@@ -36,6 +36,7 @@ export default {async fetch(req,env){
   const b=await crypto.subtle.digest("SHA-256",encoder.encode(expected));
   const aa=new Uint8Array(a),bb=new Uint8Array(b);let diff=0;for(let i=0;i<32;i++)diff|=aa[i]^bb[i];
   if(diff!==0)return reply({error:"Código de acesso não corresponde ao cadastrado no Worker"},401);
+  if(u.pathname==="/auth")return reply({ok:true});
   stage="limite de consultas";
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
