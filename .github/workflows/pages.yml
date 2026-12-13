@@ -1554,7 +1554,8 @@ jobs:
           #coverSearchModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;overflow:auto;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
           #coverSearchModal .wc-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
           #coverSearchModal .wc-head strong{font-size:15px;color:var(--ink)}
-          #coverSearchClose{background:#ffffff14;border:1px solid var(--line);color:var(--ink);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;line-height:1;flex:0 0 auto}
+          #coverSearchClose,#webCoverClose{background:#ffffff26;border:1px solid var(--line);color:var(--ink);width:38px;height:38px;border-radius:9px;cursor:pointer;font-size:20px;line-height:1;flex:0 0 auto}
+          #coverSearchClose:hover,#webCoverClose:hover{background:#ffffff40}
           #ssLiveResults{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important;max-height:none!important}
           #ssLiveResults img{width:100%!important;height:auto!important;max-height:240px!important;object-fit:contain}
           #coverSearchLinks,#coverSearchCandidates{display:flex;flex-wrap:wrap;gap:6px}
@@ -1569,7 +1570,6 @@ jobs:
           #webCoverModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
           .wc-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
           .wc-head strong{font-size:15px;color:var(--ink)}
-          #webCoverClose{background:#ffffff14;border:1px solid var(--line);color:var(--ink);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;line-height:1;flex:0 0 auto}
           #webCoverControls{display:flex;gap:8px;flex-wrap:wrap}
           #webCoverControls input{flex:1 1 220px;min-width:0}
           #webCoverControls button{flex:0 0 auto}
@@ -1649,9 +1649,8 @@ jobs:
             if(face==="front")document.getElementById("dOvr").value=url;
             try{buildCube(g,physicalCaseSpec(g),document.getElementById("dCover"));}catch(_){}
             const idx=selected,old=pool.get(idx);if(old){old.remove();pool.delete(idx);}render(true);
-            webCoverStatus.textContent=faceLabel[face]+" aplicada. Salvando no servidor…";
-            try{await saveGameState(key,{[face]:url});webCoverStatus.textContent=faceLabel[face]+" aplicada e salva no servidor.";}
-            catch(e){webCoverStatus.textContent="Aplicada localmente, mas falhou ao salvar: "+e.message;}
+            closeWebOverlay();
+            if(ssAccess.value.trim())saveGameState(key,{[face]:url}).catch(()=>{});
           }
           webCoverSearch.addEventListener("click",openWebOverlay);
           webCoverGo.addEventListener("click",()=>runWebCoverSearch(webMode));
