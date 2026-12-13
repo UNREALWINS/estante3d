@@ -1986,7 +1986,7 @@ jobs:
           s=s.replace('if(sort==="year")','if(sort==="added"){var _ea=((window.__ENRICH__||{})[ovrKey(a)]||{}).a||0,_eb=((window.__ENRICH__||{})[ovrKey(b)]||{}).a||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
           s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
           assert s.count('centerX=totalW*0.05;')>=1
-          s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added"||sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
+          s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added")?(layout.length?layout[layout.length-1].x+layout[layout.length-1].D/2:0):(sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
           assert s.count('t:r.t, p:r.p,')==1
           s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
           # Display original art without crop on cardboard box faces.
