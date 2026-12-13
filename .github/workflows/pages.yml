@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -1563,6 +1563,8 @@ jobs:
           #coverSearchCandidates img{width:68px;height:88px;object-fit:contain;background:#101010;border-radius:3px}
           #detail.open{overflow:auto;align-items:flex-start}
           #detail .card{margin:auto;overflow:visible;flex-shrink:0}
+          #detail .cover{position:relative;z-index:5}
+          #detail .cube{z-index:5}
           #webCoverOverlay{position:fixed;inset:0;z-index:90;display:none;background:rgba(6,8,12,.72);backdrop-filter:blur(3px);padding:3vh 2vw;box-sizing:border-box}
           #webCoverOverlay.open{display:flex;align-items:center;justify-content:center}
           #webCoverModal{display:flex;flex-direction:column;gap:10px;width:min(980px,96vw);max-height:92vh;background:#12161d;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px #000a;padding:16px;box-sizing:border-box}
@@ -1981,7 +1983,7 @@ jobs:
           # Standard detail size; addition order is CSV insertion order, not an invented date.
           s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
           assert s.count('if(sort==="year")')==1
-          s=s.replace('if(sort==="year")','if(sort==="added") return (b.added_order||0)-(a.added_order||0);\n    if(sort==="year")',1)
+          s=s.replace('if(sort==="year")','if(sort==="added"){var _ea=((window.__ENRICH__||{})[ovrKey(a)]||{}).a||0,_eb=((window.__ENRICH__||{})[ovrKey(b)]||{}).a||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
           s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
           assert s.count('centerX=totalW*0.05;')>=1
           s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added"||sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
@@ -2203,6 +2205,8 @@ jobs:
           const detailMetaTools=document.createElement("div");detailMetaTools.id="detailMetaTools";const toolButton=(icon,label)=>{const b=document.createElement("button");b.type="button";b.className="ui detail-icon";b.textContent=icon;b.title=label;b.dataset.help=label;b.setAttribute("aria-label",label);return b;};
           const updateGameButton=toolButton("⟳","Atualizar jogo e buscar descrição em PT-BR");updateGameButton.id="updateGameButton";const editDescriptionButton=toolButton("✎","Editar a descrição em PT-BR");const saveDescriptionButton=toolButton("💾","Salvar a descrição no servidor");saveDescriptionButton.hidden=true;const rotateFrontButton=toolButton("↻F","Girar a arte da frente 90 graus");const rotateBackButton=toolButton("↻V","Girar a arte do verso 90 graus");const rotateSpineButton=toolButton("↻L","Girar as artes das lombadas 90 graus");detailMetaTools.append(updateGameButton,editDescriptionButton,saveDescriptionButton,rotateFrontButton,rotateBackButton,rotateSpineButton);document.getElementById("dChips").insertAdjacentElement("afterend",detailMetaTools);
           const descriptionWrap=document.createElement("section");descriptionWrap.id="gameDescriptionWrap";descriptionWrap.innerHTML='<textarea id="gameDescription" disabled maxlength="6000" aria-label="Descrição do jogo em português"></textarea><small id="descriptionStatus" role="status"></small>';detailMetaTools.insertAdjacentElement("afterend",descriptionWrap);const gameDescription=document.getElementById("gameDescription"),descriptionStatus=document.getElementById("descriptionStatus");
+          function applyEnrichment(g){var en=(window.__ENRICH__||{})[ovrKey(g)];if(!en)return;if(en.d&&!gameDescription.value){gameDescription.value=en.d;}var ch=document.getElementById("dChips");function chip(t){var c=document.createElement("span");c.className="chip";c.textContent=t;ch.appendChild(c);}if(en.r)chip("★ "+en.r+"/10");if(en.s)chip("Série: "+en.s);if(en.done)chip("Zerado ✓");}
+          window.__enrichReady=function(){try{var fs=document.getElementById("fSort");if(fs&&fs.value==="added"&&typeof applyFilters==="function")applyFilters();if(selected!=null){var en=(window.__ENRICH__||{})[ovrKey(view[selected])];if(en&&en.d&&!gameDescription.value)gameDescription.value=en.d;}}catch(_){}};
           async function hydrateServerGame(g){if(!ssAccess.value.trim())return;const key=ovrKey(g);try{const state=await stateRequest(key);if(selected==null||ovrKey(view[selected])!==key)return;if(state.description)gameDescription.value=state.description;let settingsChanged=false;if(state.settings){if(state.settings.caseFormat&&CASE_FORMATS[key]!==state.settings.caseFormat){CASE_FORMATS={...CASE_FORMATS,[key]:state.settings.caseFormat};localStorage.setItem("shelf.caseFormats",JSON.stringify(CASE_FORMATS));settingsChanged=true;}if(typeof state.settings.stretch==="boolean"&&STRETCH_GAMES.has(key)!==state.settings.stretch){state.settings.stretch?STRETCH_GAMES.add(key):STRETCH_GAMES.delete(key);localStorage.setItem("shelf.stretch.games",JSON.stringify([...STRETCH_GAMES]));settingsChanged=true;}if(["portrait","landscape"].includes(state.settings.orient)&&ORIENT[key]!==state.settings.orient){ORIENT={...ORIENT,[key]:state.settings.orient};localStorage.setItem("shelf.orient",JSON.stringify(ORIENT));settingsChanged=true;}}if(settingsChanged){const idx=selected,old=pool.get(idx);if(old){old.remove();pool.delete(idx);}buildLayout();render(true);selected=null;select(idx);return;}const faces={};for(const f of ["front","back","spine"])if(state[f]&&state[f]!==((FACE_OVR[key]||{})[f]||""))faces[f]=state[f];if(Object.keys(faces).length)commitLiveFaces(key,faces);if(state.rotations){FACE_ROTATIONS={...FACE_ROTATIONS,[key]:state.rotations};localStorage.setItem("shelf.faceRotations",JSON.stringify(FACE_ROTATIONS));if(detailCube)applyDetailArtRotations(detailCube,g);}}catch(e){descriptionStatus.textContent=e.message;}}
           updateGameButton.onclick=async()=>{if(selected==null)return;const g=view[selected],system=liveSystem[g.key]||ssPlatform.value;if(!system){descriptionStatus.textContent="Plataforma sem consulta automática.";return;}if(!ssAccess.value.trim()){descriptionStatus.textContent="Informe a senha no painel de busca de capas.";coverSearchPanel.classList.add("open");return;}updateGameButton.disabled=true;descriptionStatus.textContent="Buscando descrição em PT-BR...";try{const info=await(await liveRequest("/game-info",{system,q:normalizeScraperQuery(g.t)})).json();if(!info.description)throw Error("Descrição não encontrada.");gameDescription.value=info.description;await saveGameState(ovrKey(g),{description:info.description});descriptionStatus.textContent="Descrição em PT-BR atualizada e salva no servidor.";}catch(e){descriptionStatus.textContent=e.message;}finally{updateGameButton.disabled=false;}};
           editDescriptionButton.onclick=async()=>{if(selected==null)return;if(!ssAccess.value.trim()){descriptionStatus.textContent="Informe a senha no painel de busca de capas.";coverSearchPanel.classList.add("open");return;}try{await stateRequest(ovrKey(view[selected]));gameDescription.disabled=false;gameDescription.focus();saveDescriptionButton.hidden=false;descriptionStatus.textContent="Edição liberada.";}catch(e){descriptionStatus.textContent=e.message;}};
@@ -2218,7 +2222,7 @@ jobs:
           assert s.count('function select(idx){')==1
           s=s.replace('function select(idx){',detail_tools_js+'\nfunction select(idx){',1)
           assert s.count('  const cur=OVR[ovrKey(g)]||"";')==1
-          s=s.replace('  const cur=OVR[ovrKey(g)]||"";','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  hydrateServerGame(g);\n  const cur=OVR[ovrKey(g)]||"";',1)
+          s=s.replace('  const cur=OVR[ovrKey(g)]||"";','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  applyEnrichment(g);\n  hydrateServerGame(g);\n  const cur=OVR[ovrKey(g)]||"";',1)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
@@ -2317,6 +2321,22 @@ jobs:
               print('Tela de acesso aplicada:', len(css), 'bytes de CSS +', len(js), 'bytes de JS')
           else:
               print('Tela de acesso: arquivos ou tags ausentes, pulando.')
+          PY
+      - name: Aplicar enriquecimento dos jogos (Jax)
+        run: |
+          python - <<'PY'
+          import pathlib, shutil
+          src = pathlib.Path('enrich.json')
+          p = pathlib.Path('site/index.html')
+          s = p.read_text(encoding='utf-8')
+          if src.exists() and 'jax-enrich' not in s and '</body>' in s:
+              shutil.copy(src, 'site/enrich.json')
+              loader = '<script id="jax-enrich">window.__ENRICH__={};fetch("enrich.json",{cache:"force-cache"}).then(function(r){return r.ok?r.json():{};}).then(function(d){window.__ENRICH__=d||{};if(typeof window.__enrichReady==="function")window.__enrichReady();}).catch(function(){});</script>'
+              s = s.replace('</body>', loader + '\n</body>', 1)
+              p.write_text(s, encoding='utf-8')
+              print('Enriquecimento aplicado; enrich.json copiado (', src.stat().st_size, 'bytes )')
+          else:
+              print('Enriquecimento: arquivo ausente ou ja aplicado, pulando.')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
