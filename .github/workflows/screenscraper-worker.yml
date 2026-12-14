@@ -29,6 +29,7 @@ jobs:
           SEARCH_TOKEN: ${{ secrets.SEARCH_TOKEN }}
           STEAMGRIDDB_KEY: ${{ secrets.STEAMGRIDDB_KEY }}
           BRAVE_KEY: ${{ secrets.BRAVE_KEY }}
+          COLLECTION_TOKEN: ${{ secrets.COLLECTION_READ_TOKEN }}
         run: |
           set -eu
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
@@ -38,6 +39,6 @@ jobs:
           for name in SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD SEARCH_TOKEN; do
             printf '%s' "${!name}" | npx --yes wrangler@4 secret put "$name"
           done
-          for name in STEAMGRIDDB_KEY BRAVE_KEY; do
+          for name in STEAMGRIDDB_KEY BRAVE_KEY COLLECTION_TOKEN; do
             if [ -n "${!name:-}" ]; then printf '%s' "${!name}" | npx --yes wrangler@4 secret put "$name"; fi
           done
