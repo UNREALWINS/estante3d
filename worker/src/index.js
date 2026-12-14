@@ -5,6 +5,7 @@ const regions=/^[a-z]{2,4}$/;
 const kinds=new Set(["box-2D","box-2D-side","box-2D-back","box-texture","box-scan"]);
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Vary":"Origin","Cache-Control":"no-store"}});}
 function cleanKey(value){value=String(value||"").trim();return value.length>=3&&value.length<=260?value:"";}
+function parseCsv(text,delim){const rows=[];let row=[],field="",q=false;text=String(text||"").replace(/^﻿/,"");for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else q=false;}else field+=c;}else{if(c==='"')q=true;else if(c===delim){row.push(field);field="";}else if(c==="\n"){row.push(field);rows.push(row);row=[];field="";}else if(c!=="\r")field+=c;}}if(field.length||row.length){row.push(field);rows.push(row);}return rows;}
 export class ShelfStore{
  constructor(ctx){this.ctx=ctx;}
  async fetch(req){
@@ -37,6 +38,23 @@ export default {async fetch(req,env){
   const aa=new Uint8Array(a),bb=new Uint8Array(b);let diff=0;for(let i=0;i<32;i++)diff|=aa[i]^bb[i];
   if(diff!==0)return reply({error:"Código de acesso não corresponde ao cadastrado no Worker"},401);
   if(u.pathname==="/auth")return reply({ok:true});
+  if(u.pathname==="/collection"){
+   if(!env.COLLECTION_TOKEN)return reply({error:"Token de leitura da coleção não configurado no Worker (COLLECTION_TOKEN)."},501);
+   let text;
+   try{
+    const gh=await fetch("https://api.github.com/repos/UNREALWINS/unrealgames/contents/colecao.csv?ref=main",{headers:{Authorization:"Bearer "+env.COLLECTION_TOKEN,Accept:"application/vnd.github.raw+json","User-Agent":"Estante3D"}});
+    if(!gh.ok)return reply({error:"Falha ao ler a coleção (HTTP "+gh.status+")"},502);
+    text=await gh.text();
+   }catch(_){return reply({error:"Falha de rede ao ler a coleção"},502);}
+   const rows=parseCsv(text,";");
+   if(rows.length<2)return reply({error:"Coleção vazia ou ilegível"},502);
+   const head=rows[0].map(x=>String(x||"").trim());
+   const ti=head.indexOf("Título"),pi=head.indexOf("Plataforma");
+   if(ti<0||pi<0)return reply({error:"Cabeçalho inválido no CSV (faltam Título/Plataforma)"},502);
+   const keys=[];
+   for(let i=1;i<rows.length;i++){const r=rows[i];const t=String(r[ti]||"").trim(),p=String(r[pi]||"").trim();if(t&&p)keys.push(p+"|"+t);}
+   return reply({count:keys.length,keys});
+  }
   stage="limite de consultas";
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});

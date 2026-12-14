@@ -59,7 +59,7 @@ jobs:
         run: |
           python -m pip install --quiet Pillow
           python - <<'PY'
-          import csv, io, json, os, pathlib, re, urllib.request, zipfile
+          import csv, io, json, os, pathlib, re, time, urllib.request, zipfile
           with zipfile.ZipFile('estante-site.zip') as z:
               for n in z.namelist():
                   p = pathlib.PurePosixPath(n)
@@ -83,6 +83,19 @@ jobs:
                   old = [{k:row[v] for k,v in fields.items()} for row in rows if row['Título'] and row['Plataforma']]
               if not old: raise ValueError('Colecao vazia')
           clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev')},'added_order':i} for i,g in enumerate(old)]
+          # Data de adicao dos jogos novos = quando a estante os detecta pela 1a vez (persistido no cache).
+          fs_path = pathlib.Path('.cover-cache/first_seen.json')
+          try: first_seen = json.loads(fs_path.read_text(encoding='utf-8')) if fs_path.is_file() else {}
+          except Exception: first_seen = {}
+          _now = int(time.time())
+          for g in clean:
+              gkey = g['p'] + '|' + g['t']
+              if gkey not in first_seen: first_seen[gkey] = _now
+              g['first_seen'] = first_seen[gkey]
+          try:
+              fs_path.parent.mkdir(parents=True, exist_ok=True)
+              fs_path.write_text(json.dumps(first_seen, ensure_ascii=False), encoding='utf-8')
+          except Exception: pass
           data = json.dumps(clean, ensure_ascii=False).replace('<',chr(92)+'u003c').replace(chr(8232),chr(92)+'u2028').replace(chr(8233),chr(92)+'u2029')
           s = s[:start]+data+s[start+length:]
           a = s.index('let drag=false,lx=0,ly=0,moved=0,pid=null;')
@@ -1983,7 +1996,7 @@ jobs:
           # Standard detail size; addition order is CSV insertion order, not an invented date.
           s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
           assert s.count('if(sort==="year")')==1
-          s=s.replace('if(sort==="year")','if(sort==="added"){var _ea=((window.__ENRICH__||{})[ovrKey(a)]||{}).a||0,_eb=((window.__ENRICH__||{})[ovrKey(b)]||{}).a||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
+          s=s.replace('if(sort==="year")','if(sort==="added"){var _ea=((window.__ENRICH__||{})[ovrKey(a)]||{}).a||a.first_seen||0,_eb=((window.__ENRICH__||{})[ovrKey(b)]||{}).a||b.first_seen||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
           s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
           assert s.count('centerX=totalW*0.05;')>=1
           s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added"||sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
@@ -1999,15 +2012,20 @@ jobs:
             <summary title="Opções da estante" aria-label="Opções da estante"><span aria-hidden="true">☰</span></summary>
             <div class="shelfMenuPanel">
             <label id="rememberViewWrap"><input type="checkbox" id="rememberView"> Lembrar última visualização</label>
+            <button class="ui" id="checkNewGames" type="button">🔄 Verificar novos jogos</button>
+            <small id="checkNewStatus"></small>
           '''+shelf_menu_start,1)
           s=s.replace(shelf_menu_end,shelf_menu_end+'</div></details>',1)
           remember_js='<script id="jax-remember">window.addEventListener("load",function(){try{var KEY="shelf.remember",SV="shelf.view";var cb=document.getElementById("rememberView"),fSort=document.getElementById("fSort"),fPlat=document.getElementById("fPlatform");if(!cb||!fSort)return;var on=false;try{on=localStorage.getItem(KEY)==="1";}catch(_){}cb.checked=on;function setSel(sel,val){if(!sel||!val)return false;for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===val){if(sel.value!==val){sel.value=val;return true;}return false;}}return false;}function saveView(){if(!cb.checked)return;try{localStorage.setItem(SV,JSON.stringify({sort:fSort.value,plat:fPlat?fPlat.value:""}));}catch(_){}}cb.addEventListener("change",function(){try{localStorage.setItem(KEY,cb.checked?"1":"0");}catch(_){}if(cb.checked)saveView();});fSort.addEventListener("change",saveView);if(fPlat)fPlat.addEventListener("change",saveView);if(on){var v=null;try{v=JSON.parse(localStorage.getItem(SV)||"null");}catch(_){}if(v){var ch=setSel(fSort,v.sort);ch=setSel(fPlat,v.plat)||ch;if(ch&&typeof applyFilters==="function")applyFilters();}}}catch(_){}});</script>'
           s=s.replace('</body>',remember_js+'</body>',1)
+          check_new_js='<script id="jax-checknew">window.addEventListener("load",function(){try{var btn=document.getElementById("checkNewGames"),st=document.getElementById("checkNewStatus");if(!btn)return;btn.addEventListener("click",async function(){var ss=document.getElementById("ssAccess"),pw=ss?ss.value.trim():"";if(!pw){st.textContent="Informe o código de acesso (abra um jogo e toque em 🔎) e tente de novo.";return;}btn.disabled=true;st.textContent="Verificando o colecao.csv…";try{var data=await(await liveRequest("/collection",{})).json();if(data.error){st.textContent=data.error;return;}var have=new Set((window.__GAMES__||[]).map(function(g){return g.p+"|"+g.t;}));var novos=(data.keys||[]).filter(function(k){return !have.has(k);});if(!novos.length)st.textContent="Tudo em dia — "+data.count+" no CSV, nenhum jogo novo.";else st.textContent=novos.length+" novo(s): "+novos.map(function(k){return k.split("|")[1];}).slice(0,15).join(", ")+(novos.length>15?"…":"")+".";}catch(e){st.textContent=(e&&e.message)||"Falha ao verificar.";}finally{btn.disabled=false;}});}catch(_){}});</script>'
+          s=s.replace('</body>',check_new_js+'</body>',1)
           s=s.replace('</head>', '''<style>
           header #search{min-width:0}
           #shelfMenu{position:relative;flex:none}
           #rememberViewWrap{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--ink);padding:4px 2px}
           #rememberViewWrap input{width:16px;height:16px;flex:none}
+          #checkNewStatus{font-size:12px;color:#ffffffaa;display:block;min-height:14px;line-height:1.35}
           #shelfMenu summary{display:grid;place-items:center;list-style:none;width:44px;height:44px;background:#16181e;color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:20px;cursor:pointer}
           #shelfMenu summary::-webkit-details-marker{display:none}
           #shelfMenu summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
