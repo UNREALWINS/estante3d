@@ -88,10 +88,14 @@ jobs:
           try: first_seen = json.loads(fs_path.read_text(encoding='utf-8')) if fs_path.is_file() else {}
           except Exception: first_seen = {}
           _now = int(time.time())
+          _occ = {}
           for g in clean:
-              gkey = g['p'] + '|' + g['t']
-              if gkey not in first_seen: first_seen[gkey] = _now
-              g['first_seen'] = first_seen[gkey]
+              base = g['p'] + '|' + g['t']
+              n = _occ.get(base, 0); _occ[base] = n + 1
+              g['occ'] = n
+              fkey = base if n == 0 else base + '#' + str(n)
+              if fkey not in first_seen: first_seen[fkey] = _now
+              g['first_seen'] = first_seen[fkey]
           try:
               fs_path.parent.mkdir(parents=True, exist_ok=True)
               fs_path.write_text(json.dumps(first_seen, ensure_ascii=False), encoding='utf-8')
@@ -1996,7 +2000,7 @@ jobs:
           # Standard detail size; addition order is CSV insertion order, not an invented date.
           s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
           assert s.count('if(sort==="year")')==1
-          s=s.replace('if(sort==="year")','if(sort==="added"){var _ea=((window.__ENRICH__||{})[ovrKey(a)]||{}).a||a.first_seen||0,_eb=((window.__ENRICH__||{})[ovrKey(b)]||{}).a||b.first_seen||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
+          s=s.replace('if(sort==="year")','if(sort==="added"){var _la=((window.__ENRICH__||{})[ovrKey(a)]||{}).aList,_lb=((window.__ENRICH__||{})[ovrKey(b)]||{}).aList;var _ea=(_la&&a.occ!=null&&a.occ<_la.length?_la[a.occ]:0)||a.first_seen||0,_eb=(_lb&&b.occ!=null&&b.occ<_lb.length?_lb[b.occ]:0)||b.first_seen||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
           s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
           assert s.count('centerX=totalW*0.05;')>=1
           s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added")?(layout.length?layout[layout.length-1].x+layout[layout.length-1].D/2:0):(sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
