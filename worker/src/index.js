@@ -22,7 +22,7 @@ export class ShelfStore{
   for(const face of ["front","back","spine"]){if(face in body){const v=String(body[face]||"");if(v.length>450000||v&&!/^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/i.test(v))return reply({error:"Arte inválida"},400);writes.set(prefix+face,v);}}
   if("description" in body){const v=String(body.description||"").trim();if(v.length>6000)return reply({error:"Descrição muito longa"},400);writes.set(prefix+"description",v);}
   if("rotations" in body){const r=body.rotations||{},out={};for(const face of ["front","back","spine"])out[face]=((Number(r[face])||0)%360+360)%360;writes.set(prefix+"rotations",out);}
-  if("settings" in body){const s=body.settings||{},out={...((await this.ctx.storage.get(prefix+"settings"))||{})};if(["jewel","longbox",""] .includes(String(s.caseFormat||"")))out.caseFormat=String(s.caseFormat||"");if(typeof s.stretch==="boolean")out.stretch=s.stretch;if(["portrait","landscape",""].includes(String(s.orient||"")))out.orient=String(s.orient||"");writes.set(prefix+"settings",out);}
+  if("settings" in body){const s=body.settings||{},out={...((await this.ctx.storage.get(prefix+"settings"))||{})};if(["jewel","longbox",""] .includes(String(s.caseFormat||"")))out.caseFormat=String(s.caseFormat||"");if(typeof s.stretch==="boolean")out.stretch=s.stretch;if(["portrait","landscape",""].includes(String(s.orient||"")))out.orient=String(s.orient||"");if(typeof s.jp==="boolean")out.jp=s.jp;writes.set(prefix+"settings",out);}
   if(!writes.size)return reply({error:"Nenhuma alteração"},400);await this.ctx.storage.put(Object.fromEntries(writes));return reply({saved:true});
  }
 }
