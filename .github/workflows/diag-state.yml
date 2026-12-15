@@ -8,21 +8,11 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Ler /state-all (publico)
+      - name: Saude do worker (sem senha)
         run: |
-          curl -s -H "Origin: https://unrealwins.github.io" "https://estante3d-search.maikeandre.workers.dev/state-all" -o all.json -w "HTTP %{http_code} %{size_download} bytes\n"
-          python3 - <<'PY'
-          import json
-          d=json.load(open('all.json')); g=d.get('games',{})
-          def kind(v):
-              if isinstance(v,str): return ('data:%dKB'%(len(v)//1024)) if v.startswith('data:') else ('url:'+v[:70])
-              return json.dumps(v)
-          print('jogos com estado:',len(g))
-          nd=sum(1 for st in g.values() for f in ('front','back','spine') if str(st.get(f,'')).startswith('data:'))
-          nu=sum(1 for st in g.values() for f in ('front','back','spine') if str(st.get(f,'')).startswith('http'))
-          print('faces data: =',nd,' faces url =',nu)
-          for k in sorted(g):
-              if 'Genei' in k or 'Iron Man' in k: print('>>',k,{f:kind(v) for f,v in g[k].items()})
-          print('--- todos (chave: campos) ---')
-          for k in sorted(g): print(k,'|',','.join(f+'='+kind(v)[:14] for f,v in g[k].items()))
-          PY
+          B="https://estante3d-search.maikeandre.workers.dev"
+          for p in /auth /image-search /search /state-all; do
+            echo "== $p"; curl -s -o body.txt -D h.txt -H "Origin: https://unrealwins.github.io" "$B$p" -w "HTTP %{http_code} em %{time_total}s\n"
+            grep -i "access-control-allow-origin" h.txt; head -c 160 body.txt; echo
+          done
+          echo "== preflight OPTIONS"; curl -s -o /dev/null -D - -X OPTIONS -H "Origin: https://unrealwins.github.io" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization" "$B/image-search" | grep -i "HTTP/\|access-control"
