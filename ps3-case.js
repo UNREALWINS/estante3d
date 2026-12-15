@@ -225,7 +225,13 @@ function ps3FrameFromPixels(M, img) {
   }
   var lim = M.fit.maxCrop;
   function scan(len, isPlastic) { var k = 0; while (k < Math.floor(len * lim) && isPlastic(k)) k++; return k; }
-  var t = scan(ch, function (j) { return plastic(cw, function (i) { return j * cw + i; }); });
+  // topLine (opcional): regra própria para o topo, quando a faixa impressa do
+  // encarte é clara e não pode ser confundida com plástico (PS5).
+  var line = M.frame.line;
+  if (M.frame.topLine) M.frame.line = M.frame.topLine;
+  var t;
+  try { t = scan(ch, function (j) { return plastic(cw, function (i) { return j * cw + i; }); }); }
+  finally { M.frame.line = line; }
   var b = scan(ch, function (j) { return plastic(cw, function (i) { return (ch - 1 - j) * cw + i; }); });
   var l = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + i; }); });
   var r = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + (cw - 1 - i); }); });
