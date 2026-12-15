@@ -9,7 +9,14 @@ function parseCsv(text,delim){const rows=[];let row=[],field="",q=false;text=Str
 export class ShelfStore{
  constructor(ctx){this.ctx=ctx;}
  async fetch(req){
-  const u=new URL(req.url),key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const prefix="game:"+key+":";
+  const u=new URL(req.url);
+  if(u.pathname==="/state-all"){
+   // Leitura de todas as artes/ajustes salvos de uma vez (sem descrições, para reduzir o tamanho).
+   const all=await this.ctx.storage.list({prefix:"game:"}),games={};
+   for(const [k,v] of all){const rest=k.slice(5),i=rest.lastIndexOf(":"),gameKey=rest.slice(0,i),field=rest.slice(i+1);if(field==="description"||v===""||v==null)continue;(games[gameKey]||(games[gameKey]={}))[field]=v;}
+   return reply({games});
+  }
+  const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const prefix="game:"+key+":";
   if(req.method==="GET"){const values=await this.ctx.storage.get([prefix+"front",prefix+"back",prefix+"spine",prefix+"description",prefix+"rotations",prefix+"settings"]);return reply({front:values.get(prefix+"front")||"",back:values.get(prefix+"back")||"",spine:values.get(prefix+"spine")||"",description:values.get(prefix+"description")||"",rotations:values.get(prefix+"rotations")||{front:0,back:0,spine:0},settings:values.get(prefix+"settings")||{}});}
   if(req.method!=="PUT")return reply({error:"Método inválido"},405);let body;try{body=await req.json();}catch(_){return reply({error:"Dados inválidos"},400);}const writes=new Map();
   for(const face of ["front","back","spine"]){if(face in body){const v=String(body[face]||"");if(v.length>450000||v&&!/^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/i.test(v))return reply({error:"Arte inválida"},400);writes.set(prefix+face,v);}}
@@ -26,6 +33,13 @@ export default {async fetch(req,env){
   if(req.headers.get("Origin")!==ORIGIN)return reply({error:"Origem não permitida"},403);
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, PUT, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});
   if(!["GET","PUT"].includes(req.method))return reply({error:"Método inválido"},405);
+  // Leitura pública do estado salvo (capas, rotações, ajustes): qualquer aparelho vê a estante como ela é.
+  // Gravar (PUT /state) continua exigindo o código de acesso, mais abaixo.
+  if(req.method==="GET"&&(u.pathname==="/state"||u.pathname==="/state-all")){
+   const target=new URL("https://shelf.internal"+u.pathname);
+   if(u.pathname==="/state"){const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);target.searchParams.set("key",key);}
+   return env.SHELF_STORE.get(env.SHELF_STORE.idFromName("collection")).fetch(new Request(target,{method:"GET"}));
+  }
   stage="autenticação";
   const expected=typeof env.SEARCH_TOKEN==="string"?env.SEARCH_TOKEN.trim():"";
   if(!expected)return reply({error:"Código de acesso não configurado no Worker"},503);
