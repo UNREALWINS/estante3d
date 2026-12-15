@@ -1854,7 +1854,7 @@ jobs:
                 }
                 preview.addEventListener("click",loadPreview);
                 automaticPreviews.push(loadPreview);
-                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,"front",region.value);}catch(e){note.textContent="Não foi possível salvar a imagem.";use.disabled=false;}});
+                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,"front",region.value);}catch(e){note.textContent="Não foi possível salvar a imagem: "+(e.message||"erro");use.disabled=false;}});
                 const assets=document.createElement("button");assets.type="button";assets.className="ui";assets.textContent="Ver assets";
                 const assetPanel=document.createElement("div");assetPanel.hidden=true;assetPanel.style.cssText="display:grid;gap:6px";
                 assets.addEventListener("click",()=>{
@@ -1868,7 +1868,7 @@ jobs:
                     const img=document.createElement("img");img.style.cssText="width:100%;max-height:160px;object-fit:contain";img.hidden=true;
                     const apply=document.createElement("button");apply.className="ui";apply.textContent="Aplicar "+labels[m.kind];apply.hidden=true;let saved;
                     btn.onclick=async()=>{btn.disabled=true;try{saved=await(await liveRequest("/media",{system,id:game.id,kind:m.kind,region:m.region})).blob();if(seq!==liveSequence)return;const u=URL.createObjectURL(saved);liveURLs.push(u);img.src=u;img.hidden=false;apply.hidden=!faces[m.kind];}catch(e){note.textContent=e.message;}finally{btn.disabled=false;}};
-                    apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind],m.region);}catch(e){note.textContent="Não foi possível salvar.";}};line.append(btn,img,apply);assetPanel.appendChild(line);
+                    apply.onclick=async()=>{if(saved&&seq===liveSequence)try{await applyLiveCover(saved,key,faces[m.kind],m.region);}catch(e){note.textContent="Não foi possível salvar: "+(e.message||"erro");}};line.append(btn,img,apply);assetPanel.appendChild(line);
                   }
                 });
                 const all=document.createElement("button");all.type="button";all.className="ui detail-icon apply-all";all.textContent="✓";all.title="Aplicar frente, verso e lombada e salvar no servidor";all.setAttribute("aria-label",all.title);all.dataset.help=all.title;

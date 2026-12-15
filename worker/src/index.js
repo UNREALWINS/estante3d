@@ -55,6 +55,9 @@ export default {async fetch(req,env){
    for(let i=1;i<rows.length;i++){const r=rows[i];const t=String(r[ti]||"").trim(),p=String(r[pi]||"").trim();if(t&&p)keys.push(p+"|"+t);}
    return reply({count:keys.length,keys});
   }
+  if(u.pathname==="/state"){
+   const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const id=env.SHELF_STORE.idFromName("collection");const target=new URL("https://shelf.internal/state");target.searchParams.set("key",key);return env.SHELF_STORE.get(id).fetch(new Request(target,{method:req.method,body:req.method==="PUT"?req.body:undefined,headers:{"Content-Type":"application/json"}}));
+  }
   stage="limite de consultas";
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
@@ -76,9 +79,6 @@ export default {async fetch(req,env){
     }
     throw new Error("redirect_limit");
   }finally{clearTimeout(timer);}}
-  if(u.pathname==="/state"){
-   const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const id=env.SHELF_STORE.idFromName("collection");const target=new URL("https://shelf.internal/state");target.searchParams.set("key",key);return env.SHELF_STORE.get(id).fetch(new Request(target,{method:req.method,body:req.method==="PUT"?req.body:undefined,headers:{"Content-Type":"application/json"}}));
-  }
   if(u.pathname==="/systems"){
    if(systemCache&&Date.now()-systemCache.at<3600000)return reply({systems:systemCache.items});
    const res=await upstream("systemesListe.php",{});
