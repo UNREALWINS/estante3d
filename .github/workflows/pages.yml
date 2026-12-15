@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css']
   workflow_dispatch:
 permissions:
   contents: read
@@ -970,7 +970,7 @@ jobs:
             const w=metal?138:135,h=metal?172:g.key==="ps3"?171:170;
             const raw=meta.spine,ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
             const depth=ratio*h;
-            const d=(g.key==="ps3"&&!metal)?14:(depth>=9&&depth<=25?Math.round(depth*10)/10:14);
+            const d=((g.key==="ps3"||g.key==="ps4")&&!metal)?14:(depth>=9&&depth<=25?Math.round(depth*10)/10:14);
             const body=metal?"#777a80":g.key==="ps3"?"#c6c9ce":"#164d9c";
             return {...base,w,h,d,body,material:metal?"metal":"bluray"};
           }
@@ -2249,19 +2249,20 @@ jobs:
           s=s.replace('function makeBox(L){',stretch_js+'\nfunction makeBox(L){',1)
           s=s.replace('  box.append(rear,back,cover,top,bot,spn);','  if(gameStretch(game))box.classList.add("stretch-art");\n  alignJewelFront(cover,game);\n  stretchLongboxFront(cover,game);\n  box.append(rear,back,cover,top,bot,spn);',1)
           s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  if(gameStretch(g))cube.classList.add("stretch-art");\n  alignJewelFront(front,g);\n  stretchLongboxFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);',1)
-          # Modelo físico da caixa de PS3 (ps3-case.js/.css): mesma montagem na prateleira e no 360.
-          ps3_js=pathlib.Path('ps3-case.js').read_text(encoding='utf-8')
-          ps3_css=pathlib.Path('ps3-case.css').read_text(encoding='utf-8')
+          # Modelos físicos das caixas de PS3 e PS4 (ps3-case.js = motor + PS3, ps4-case.js = medidas PS4):
+          # mesma montagem na prateleira e no 360.
+          ps3_js=pathlib.Path('ps3-case.js').read_text(encoding='utf-8')+'\n'+pathlib.Path('ps4-case.js').read_text(encoding='utf-8')
+          ps3_css=pathlib.Path('ps3-case.css').read_text(encoding='utf-8')+'\n'+pathlib.Path('ps4-case.css').read_text(encoding='utf-8')
           assert s.count('function makeBox(L){')==1
           s=s.replace('function makeBox(L){',ps3_js+'\nfunction makeBox(L){',1)
           assert s.count('</head>')==1
           s=s.replace('</head>','<style id="ps3-case-model">'+ps3_css+'</style></head>',1)
           mb='  stretchLongboxFront(cover,game);\n  box.append(rear,back,cover,top,bot,spn);'
           assert s.count(mb)==1
-          s=s.replace(mb,'  stretchLongboxFront(cover,game);\n  dressPS3Case({front:cover,back,spine:spn,opening:rear,top,bot},game,spec,{W,H,D,shelf:true});\n  box.append(rear,back,cover,top,bot,spn);',1)
+          s=s.replace(mb,'  stretchLongboxFront(cover,game);\n  dressDiscCase({front:cover,back,spine:spn,opening:rear,top,bot},game,spec,{W,H,D,shelf:true});\n  box.append(rear,back,cover,top,bot,spn);',1)
           bc='  stretchLongboxFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);'
           assert s.count(bc)==1
-          s=s.replace(bc,'  stretchLongboxFront(front,g);\n  dressPS3Case({front,back,spine:spL,opening:spR,top,bot},g,s,{W,H,D,shelf:false});\n  cube.append(back,spL,spR,top,bot,front);',1)
+          s=s.replace(bc,'  stretchLongboxFront(front,g);\n  dressDiscCase({front,back,spine:spL,opening:spR,top,bot},g,s,{W,H,D,shelf:false});\n  cube.append(back,spL,spR,top,bot,front);',1)
           stretch_controls=r'''
           const gameStretchToggle=document.createElement("button");gameStretchToggle.id="gameStretchToggle";gameStretchToggle.className="ui";gameStretchToggle.type="button";
           function selectedGame(){return selected==null?null:view[selected];}

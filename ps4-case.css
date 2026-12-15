@@ -1,0 +1,28 @@
+/* ==========================================================================
+   Caixa padrão de PS4 — cores do plástico azul translúcido (ver ps4-case.js)
+   Reaproveita as camadas do PS3 (.ps3-face/.ps3-insert/.ps3-sleeve/.ps3-mold);
+   só troca as cores. Sem filtros nem transparência real: leve no iPhone.
+   ========================================================================== */
+.ps4-case.ps3-face, .ps4-case.ps3-edge {
+  --ps3-plastic-hi: #4b8fff;
+  --ps3-plastic: #1a62ec;
+  --ps3-plastic-lo: #0a45c2;
+}
+.ps4-case.ps3-edge.ps3-cap-x, .ps4-case.ps3-edge.ps3-cap-y {
+  --ps3-plastic: #1658dc;
+  --ps3-plastic-lo: #083ba8;
+}
+/* Fundo do encarte (aparece só enquanto a arte carrega). */
+.ps4-case .ps3-insert { background: #0b4ea6; }
+
+/* Película do estojo azul: filete claro e leve tom azul no alto do encarte. */
+.ps4-case .ps3-sleeve {
+  box-shadow: inset 0 0 0 1px rgba(150, 196, 255, .34), 0 0 0 .5px rgba(0, 26, 92, .38);
+  background: linear-gradient(180deg, rgba(70, 140, 255, .12), rgba(70, 140, 255, 0) 6%);
+}
+.ps4-case .ps3-mold {
+  box-shadow: inset 0 0 0 1px rgba(150, 200, 255, .55), inset 0 0 2px rgba(0, 20, 80, .45);
+}
+.ps4-case.ps3-face.jewel-glass-face::after {
+  background: linear-gradient(118deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 12%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, .04) 88%, rgba(255, 255, 255, .09) 100%);
+}

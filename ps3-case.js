@@ -5,8 +5,12 @@
    Cada face impressa vira:  plástico  >  encarte  >  película  >  moldagem
    A arte vive só dentro de .ps3-insert, nas medidas reais do encarte.
    Usado igual na prateleira (makeBox) e na visualização 360° (buildCube).
+   O motor é genérico: cada plataforma registra o seu modelo em CASE_MODELS
+   (PS4 em ps4-case.js). As camadas usam as classes .ps3-* para todos; a
+   plataforma recebe ainda a classe do modelo (ex.: .ps4-case) para o plástico.
    ========================================================================== */
 var PS3_CASE_MODEL = {
+  key: "ps3",
   // Estojo fechado, em mm (medidas do estojo oficial; ver bluRayCaseBox).
   outer: { w: 135, h: 171, d: 14 },
   // Plástico em volta do encarte na frente e no verso, em mm (medido em foto
@@ -22,30 +26,42 @@ var PS3_CASE_MODEL = {
   //  cover: diferença de proporção até a qual a arte preenche (corte mínimo, sem deformar);
   //  clean: proporção considerada encarte limpo (não procura borda plástica embutida);
   //  maxCrop: fração máxima recortada de cada lado quando a imagem traz o estojo.
-  fit: { cover: 0.12, clean: 0.025, maxCrop: 0.26 },
+  fit: { cover: 0.12, clean: 0.025, maxCrop: 0.26, spineFill: false, fillChildren: false },
+  // Borda plástica embutida na imagem: o que conta como linha de plástico e
+  // quais lados precisam aparecer para recortar.
+  frame: {
+    line: function (r, g, b, sat, sd, lum) { return lum >= 145 && sat <= 55 && sd <= 30; },
+    framed: function (t, b, l, r) { var n = [t, b, l, r].filter(Boolean).length; return (t && n >= 2) || n >= 3; }
+  },
   // Cores das linhas moldadas (o plástico em si está em ps3-case.css).
   ink: { hi: "rgba(255,255,255,.78)", lo: "rgba(64,74,86,.34)", rimShade: "rgba(255,255,255,.5)" }
 };
 
-function ps3UsesModel(g, s) {
-  return !!g && g.key === "ps3" && !!s && s.material !== "metal";
+var CASE_MODELS = { ps3: PS3_CASE_MODEL };
+
+function caseModelFor(g, s) {
+  if (!g || !s || s.material === "metal") return null;
+  return CASE_MODELS[g.key] || null;
 }
+function ps3UsesModel(g, s) { return !!caseModelFor(g, s); }
 
 /* Ponto de entrada: recebe as faces já pintadas pelo pipeline existente e
    reorganiza cada uma em camadas. f = {front, back, spine, opening, top, bot}. */
-function dressPS3Case(f, g, s, dim) {
-  if (!ps3UsesModel(g, s)) return;
+function dressDiscCase(f, g, s, dim) {
+  var M = caseModelFor(g, s);
+  if (!M) return;
   ps3InstallRotationHook();
-  var M = PS3_CASE_MODEL, k = dim.H / s.h; // px por mm
+  var k = dim.H / s.h; // px por mm
   var stretch = typeof gameStretch === "function" && gameStretch(g);
   var sm = { top: M.spine.top, bottom: M.spine.bottom, hinge: M.spine.side, open: M.spine.side };
-  if (f.front) ps3DressPrint(f.front, "front", M.front, k, stretch, false);
-  if (f.back) ps3DressPrint(f.back, "back", M.front, k, stretch, true);
-  if (f.spine) ps3DressPrint(f.spine, "spine", sm, k, stretch, false);
-  if (f.opening) ps3DressEdge(f.opening, "opening", k);
-  if (f.top) ps3DressEdge(f.top, dim.shelf ? "cap-x" : "cap-y", k);
-  if (f.bot) ps3DressEdge(f.bot, dim.shelf ? "cap-x" : "cap-y", k);
+  if (f.front) ps3DressPrint(M, f.front, "front", M.front, k, stretch, false);
+  if (f.back) ps3DressPrint(M, f.back, "back", M.front, k, stretch, true);
+  if (f.spine) ps3DressPrint(M, f.spine, "spine", sm, k, stretch, false);
+  if (f.opening) ps3DressEdge(M, f.opening, "opening", k);
+  if (f.top) ps3DressEdge(M, f.top, dim.shelf ? "cap-x" : "cap-y", k);
+  if (f.bot) ps3DressEdge(M, f.bot, dim.shelf ? "cap-x" : "cap-y", k);
 }
+var dressPS3Case = dressDiscCase;
 
 function ps3Px(v) { return (Math.round(v * 100) / 100) + "px"; }
 function ps3CssUrl(v) { var m = /url\(\s*["']?(.*?)["']?\s*\)/.exec(v || ""); return m ? m[1] : ""; }
@@ -69,7 +85,7 @@ function ps3ArtSource(face) {
 
 /* Face impressa (frente, verso ou lombada): plástico + encarte + película + moldagem.
    mirror=true no verso: a dobradiça fica à direita. */
-function ps3DressPrint(face, role, m, k, stretch, mirror) {
+function ps3DressPrint(M, face, role, m, k, stretch, mirror) {
   if (face.classList.contains("ps3-face")) return;
   var W = parseFloat(face.style.width), H = parseFloat(face.style.height);
   if (!(W > 0) || !(H > 0)) return;
@@ -82,7 +98,7 @@ function ps3DressPrint(face, role, m, k, stretch, mirror) {
 
   var src = ps3ArtSource(face);
   if (src.url) {
-    ins.appendChild(ps3ArtImage(src.url, iw, ih, role, stretch));
+    ins.appendChild(ps3ArtImage(M, src.url, iw, ih, role, stretch));
   } else if (src.slice) {
     // Fatia de capa completa (wrap): o wrap é o encarte, então a fatia passa a ocupar o encarte.
     var r = iw / W;
@@ -95,12 +111,21 @@ function ps3DressPrint(face, role, m, k, stretch, mirror) {
     while (face.firstChild) ins.appendChild(face.firstChild);
     var kids = ins.querySelectorAll(":scope > .spine-paper, :scope > .art, :scope > .ph");
     for (var i = 0; i < kids.length; i++) Object.assign(kids[i].style, { top: "0", bottom: "0", left: "0", right: "0", height: "auto", width: "auto" });
+    if (M.fit.fillChildren) {
+      // Moldura montada pelo pipeline (ex.: faixa PS4 + arte): passa a ser o encarte inteiro.
+      var all = Array.prototype.slice.call(ins.children);
+      for (var j = 0; j < all.length; j++) {
+        if (all[j].classList.contains("cgloss")) { all[j].remove(); continue; }
+        if (all[j].tagName === "DIV") Object.assign(all[j].style, { top: "0", bottom: "0", left: "0", right: "0", height: "auto", width: "auto" });
+      }
+    }
   }
 
   face.replaceChildren();
   face.style.background = "";
   face.classList.add("ps3-face", "ps3-" + role);
-  face.style.borderRadius = ps3Px((role === "spine" ? PS3_CASE_MODEL.radius.side : PS3_CASE_MODEL.radius.face) * k);
+  if (M.cls) face.classList.add(M.cls);
+  face.style.borderRadius = ps3Px((role === "spine" ? M.radius.side : M.radius.face) * k);
 
   var sleeve = document.createElement("div");
   sleeve.className = "ps3-sleeve";
@@ -108,14 +133,14 @@ function ps3DressPrint(face, role, m, k, stretch, mirror) {
 
   var mold = document.createElement("div");
   mold.className = "ps3-mold";
-  mold.style.backgroundImage = ps3MoldLines(role, W, H, k, mirror, T);
+  mold.style.backgroundImage = ps3MoldLines(M, role, W, H, k, mirror, T);
 
   face.append(ins, sleeve, mold);
 }
 
 /* Arte normalizada: uma <img> encaixada no encarte sem deformar.
    Lombadas deitadas (scan horizontal) são giradas -90°. */
-function ps3ArtImage(url, iw, ih, role, stretch) {
+function ps3ArtImage(M, url, iw, ih, role, stretch) {
   var box = document.createElement("div");
   box.className = "ps3-art";
   Object.assign(box.style, { left: "0px", top: "0px", width: ps3Px(iw), height: ps3Px(ih) });
@@ -127,19 +152,20 @@ function ps3ArtImage(url, iw, ih, role, stretch) {
     var nw = im.naturalWidth, nh = im.naturalHeight;
     if (!nw || !nh) return;
     var ratio = nw / nh, rotate = role === "spine" && ratio > 1.25;
-    ps3PlaceArt(box, im, null, iw, ih, rotate, stretch);
-    var clean = Math.abs((rotate ? 1 / ratio : ratio) / (iw / ih) - 1) <= PS3_CASE_MODEL.fit.clean;
+    var fill = stretch || (role === "spine" && M.fit.spineFill);
+    ps3PlaceArt(M, box, im, null, iw, ih, rotate, fill);
+    var clean = Math.abs((rotate ? 1 / ratio : ratio) / (iw / ih) - 1) <= M.fit.clean;
     if (clean || stretch || role === "spine") return;
-    ps3DetectFrame(url, im).then(function (crop) { if (crop) ps3PlaceArt(box, im, crop, iw, ih, rotate, stretch); });
+    ps3DetectFrame(M, url, im).then(function (crop) { if (crop) ps3PlaceArt(M, box, im, crop, iw, ih, rotate, fill); });
   });
   im.src = url;
   return box;
 }
 
 /* Posiciona a imagem: a área útil (crop) ocupa o encarte em escala uniforme.
-   Até PS3_CASE_MODEL.fit.cover de diferença de proporção: preenche (corte mínimo);
+   Até M.fit.cover de diferença de proporção: preenche (corte mínimo);
    acima disso: cabe inteira (sem cortar a arte). "Esticar artes" preenche exato. */
-function ps3PlaceArt(box, im, crop, iw, ih, rotate, stretch) {
+function ps3PlaceArt(M, box, im, crop, iw, ih, rotate, stretch) {
   var nw = im.naturalWidth, nh = im.naturalHeight, c = crop || { x: 0, y: 0, w: 1, h: 1 };
   var sw = nw * c.w, sh = nh * c.h;
   var bw = rotate ? ih : iw, bh = rotate ? iw : ih;
@@ -147,13 +173,13 @@ function ps3PlaceArt(box, im, crop, iw, ih, rotate, stretch) {
   if (stretch) { kx = bw / sw; ky = bh / sh; }
   else {
     var diff = Math.abs((sw / sh) / (bw / bh) - 1);
-    kx = ky = diff <= PS3_CASE_MODEL.fit.cover ? Math.max(bw / sw, bh / sh) : Math.min(bw / sw, bh / sh);
+    kx = ky = diff <= M.fit.cover ? Math.max(bw / sw, bh / sh) : Math.min(bw / sw, bh / sh);
   }
   Object.assign(box.style, {
     width: ps3Px(bw), height: ps3Px(bh), left: ps3Px((iw - bw) / 2), top: ps3Px((ih - bh) / 2),
     transform: rotate ? "rotate(-90deg)" : "none"
   });
-  // Sobrando altura, ancora pelo topo: a faixa do logo PS3 é a parte que não pode sumir.
+  // Sobrando altura, ancora pelo topo: a faixa do logo (PS3/PS4) é a parte que não pode sumir.
   var offY = sh * ky > bh && !rotate ? 0 : (bh - sh * ky) / 2;
   Object.assign(im.style, {
     width: ps3Px(nw * kx), height: ps3Px(nh * ky), objectFit: "fill",
@@ -165,10 +191,11 @@ function ps3PlaceArt(box, im, crop, iw, ih, rotate, stretch) {
    (faixas claras, pouco saturadas e uniformes) e devolve o recorte do encarte.
    Só recorta se houver plástico em pelo menos 3 lados. Resultado em cache por URL. */
 var PS3_FRAME_CACHE = new Map();
-function ps3DetectFrame(url, im) {
-  if (PS3_FRAME_CACHE.has(url)) return PS3_FRAME_CACHE.get(url);
+function ps3DetectFrame(M, url, im) {
+  var ck = M.key + "|" + url;
+  if (PS3_FRAME_CACHE.has(ck)) return PS3_FRAME_CACHE.get(ck);
   var p = new Promise(function (resolve) {
-    function read(source) { try { resolve(ps3FrameFromPixels(source)); return true; } catch (_) { return false; } }
+    function read(source) { try { resolve(ps3FrameFromPixels(M, source)); return true; } catch (_) { return false; } }
     if (read(im)) return;
     // Outra origem sem CORS: tenta uma cópia com crossOrigin; se não der, não recorta.
     if (!/^https?:/i.test(url)) { resolve(null); return; }
@@ -178,36 +205,34 @@ function ps3DetectFrame(url, im) {
     probe.onerror = function () { resolve(null); };
     probe.src = url;
   });
-  PS3_FRAME_CACHE.set(url, p);
+  PS3_FRAME_CACHE.set(ck, p);
   return p;
 }
-function ps3FrameFromPixels(img) {
+function ps3FrameFromPixels(M, img) {
   var nw = img.naturalWidth, nh = img.naturalHeight, cw = 96, ch = Math.max(8, Math.round(96 * nh / nw));
   var cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
   var cx = cv.getContext("2d", { willReadFrequently: true });
   cx.drawImage(img, 0, 0, cw, ch);
   var d = cx.getImageData(0, 0, cw, ch).data; // SecurityError se a imagem não puder ser lida
   function plastic(n, at) {
-    var sl = 0, sl2 = 0, sat = 0;
+    var sl = 0, sl2 = 0, sat = 0, sr = 0, sg = 0, sb = 0;
     for (var i = 0; i < n; i++) {
       var o = at(i) * 4, r = d[o], g = d[o + 1], b = d[o + 2], l = 0.299 * r + 0.587 * g + 0.114 * b;
-      sl += l; sl2 += l * l; sat += Math.max(r, g, b) - Math.min(r, g, b);
+      sl += l; sl2 += l * l; sat += Math.max(r, g, b) - Math.min(r, g, b); sr += r; sg += g; sb += b;
     }
     var mean = sl / n, sd = Math.sqrt(Math.max(0, sl2 / n - mean * mean));
-    // Plástico (e o fundo claro da foto em volta): claro, pouco saturado, uniforme.
-    return mean >= 145 && sat / n <= 55 && sd <= 30;
+    return M.frame.line(sr / n, sg / n, sb / n, sat / n, sd, mean);
   }
-  var lim = PS3_CASE_MODEL.fit.maxCrop;
+  var lim = M.fit.maxCrop;
   function scan(len, isPlastic) { var k = 0; while (k < Math.floor(len * lim) && isPlastic(k)) k++; return k; }
   var t = scan(ch, function (j) { return plastic(cw, function (i) { return j * cw + i; }); });
   var b = scan(ch, function (j) { return plastic(cw, function (i) { return (ch - 1 - j) * cw + i; }); });
   var l = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + i; }); });
   var r = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + (cw - 1 - i); }); });
-  // O encarte de PS3 sempre começa pela faixa escura do logo: faixa clara e
-  // uniforme no topo é sinal forte de estojo. Exige topo + outro lado, ou 3 lados.
-  var top = t / ch >= 0.015;
-  var framed = [t / ch, b / ch, l / cw, r / cw].filter(function (v) { return v >= 0.015; }).length;
-  if (!(top && framed >= 2) && framed < 3) return null;
+  // Lados com faixa de plástico de pelo menos 1,5%; a regra de quais lados
+  // bastam é do modelo (PS3: topo + outro lado, ou 3 lados).
+  var q = 0.015;
+  if (!M.frame.framed(t / ch >= q, b / ch >= q, l / cw >= q, r / cw >= q)) return null;
   var pad = 0.006;
   var x0 = Math.min(0.4, l / cw + pad), y0 = Math.min(0.4, t / ch + pad);
   var x1 = Math.max(0.6, 1 - r / cw - pad), y1 = Math.max(0.6, 1 - b / ch - pad);
@@ -219,8 +244,8 @@ function ps3Line(dir, pos, color, width) {
   var a = dir === "h" ? "180deg" : "90deg", p = ps3Px(pos), q = ps3Px(pos + (width || 1));
   return "linear-gradient(" + a + ",transparent " + p + "," + color + " " + p + "," + color + " " + q + ",transparent " + q + ")";
 }
-function ps3MoldLines(role, W, H, k, mirror, T) {
-  var M = PS3_CASE_MODEL.mold, ink = PS3_CASE_MODEL.ink, layers = [];
+function ps3MoldLines(model, role, W, H, k, mirror, T) {
+  var M = model.mold, ink = model.ink, layers = [];
   // Borda superior arredondada (aba plástica sem impressão) e degrau antes do encarte.
   layers.push("linear-gradient(180deg," + ink.rimShade + " 0px,transparent " + ps3Px(M.rimShade * k) + ")");
   layers.push(ps3Line("h", M.rim[0] * k, ink.hi), ps3Line("h", M.rim[1] * k, ink.lo));
@@ -237,19 +262,20 @@ function ps3MoldLines(role, W, H, k, mirror, T) {
 }
 
 /* Faces sem impressão: abertura (encontro das duas metades) e topo/base. */
-function ps3DressEdge(face, role, k) {
+function ps3DressEdge(model, face, role, k) {
   if (face.classList.contains("ps3-edge")) return;
   var W = parseFloat(face.style.width), H = parseFloat(face.style.height);
   if (!(W > 0) || !(H > 0)) return;
-  var M = PS3_CASE_MODEL.mold, ink = PS3_CASE_MODEL.ink, layers = [];
+  var M = model.mold, ink = model.ink, layers = [];
   face.replaceChildren();
   face.style.background = "";
   face.classList.add("ps3-edge", "ps3-" + role);
-  face.style.borderRadius = ps3Px(PS3_CASE_MODEL.radius.side * k);
+  if (model.cls) face.classList.add(model.cls);
+  face.style.borderRadius = ps3Px(model.radius.side * k);
   if (role === "opening") {
     // Divisão entre as duas metades da caixa, no meio da espessura.
     var mid = W / 2;
-    layers.push(ps3Line("v", mid - 0.6, "rgba(52,60,70,.55)", 1.2), ps3Line("v", mid - 1.8, ink.hi), ps3Line("v", mid + 1.6, ink.hi));
+    layers.push(ps3Line("v", mid - 0.6, ink.seam || "rgba(52,60,70,.55)", 1.2), ps3Line("v", mid - 1.8, ink.hi), ps3Line("v", mid + 1.6, ink.hi));
     layers.push(ps3Line("h", M.rim[0] * k, ink.hi), ps3Line("h", H - M.base[0] * k, ink.lo));
   } else {
     // Topo/base: paredes das duas metades ao longo do comprimento.
@@ -263,7 +289,7 @@ function ps3DressEdge(face, role, k) {
   face.appendChild(mold);
 }
 
-/* Giro manual das artes (↻F/↻V/↻L): no PS3 gira só o encarte, nunca o plástico. */
+/* Giro manual das artes (↻F/↻V/↻L): nos estojos modelados gira só o encarte, nunca o plástico. */
 function ps3InstallRotationHook() {
   if (window.__ps3RotationHook || typeof makeRotationLayer !== "function") return;
   window.__ps3RotationHook = true;
