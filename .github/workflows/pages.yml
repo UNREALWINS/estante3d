@@ -69,6 +69,10 @@ jobs:
           pathlib.Path('site/covers/ps1-jewel-left.jpeg').write_bytes(pathlib.Path('ps1-jewel-left.jpeg').read_bytes())
           p = pathlib.Path('site/index.html')
           s = p.read_text(encoding='utf-8')
+          # Auto cache-bust: o GitHub Pages fixa cache de 10 min no HTML; isto reduz para ~1 min
+          # redirecionando para ?v=<minuto atual> (preserva outros params como gate).
+          assert s.count('<head>')==1
+          s = s.replace('<head>','<head><script>(function(){try{var m=Math.floor(Date.now()/60000);var p=new URLSearchParams(location.search);if(p.get("v")!==String(m)){p.set("v",m);location.replace(location.pathname+"?"+p.toString()+location.hash);}}catch(e){}})();</script>',1)
           prefix = 'window.__GAMES__='
           start = s.index(prefix) + len(prefix)
           old, length = json.JSONDecoder().raw_decode(s[start:])
