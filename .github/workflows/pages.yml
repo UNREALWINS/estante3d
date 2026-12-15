@@ -1836,8 +1836,8 @@ jobs:
                 const preview=document.createElement("button");preview.type="button";preview.className="ui";preview.textContent="Ver capa";
                 const image=document.createElement("img");image.alt="Prévia";image.hidden=true;image.style.cssText="width:100%;height:110px;object-fit:contain";
                 const use=document.createElement("button");use.type="button";use.className="ui";use.textContent="Aplicar capa";use.disabled=true;
-                const note=document.createElement("small");let blob=null;
-                function invalidate(){blob=null;use.disabled=true;image.hidden=true;}
+                const note=document.createElement("small");let blob=null,webFallbackUrl=null;
+                function invalidate(){blob=null;webFallbackUrl=null;use.disabled=true;image.hidden=true;}
                 region.addEventListener("change",loadPreview);kind.addEventListener("change",loadPreview);
                 async function loadPreview(){
                   if(seq!==liveSequence||preview.disabled)return;
@@ -1849,12 +1849,21 @@ jobs:
                     if(seq!==liveSequence||kind.value!==artKind||region.value!==artRegion)return;
                     blob=b;image.src=thumbnail;image.hidden=false;use.disabled=artKind!=="box-2D";
                     note.textContent=use.disabled?"Encarte ou scan: apenas visualização.":"";
-                  }catch(e){if(seq===liveSequence)note.textContent=e.message||"Prévia indisponível.";}
+                  }catch(e){
+                    if(artKind==="box-2D"){try{
+                      const q=(coverQuery.value.trim()||(view[selected]&&view[selected].t)||"").slice(0,140);
+                      const data=await(await liveRequest("/image-search",{q,type:"front"})).json();
+                      if(seq!==liveSequence||kind.value!==artKind||region.value!==artRegion)return;
+                      const items=Array.isArray(data.results)?data.results:[];const url=items.length?(items[0].thumb||items[0].full):"";
+                      if(url){webFallbackUrl=url;blob=null;image.src=url;image.hidden=false;use.disabled=false;note.textContent="ScreenScraper indisponível — usando capa da web.";return;}
+                    }catch(_){}}
+                    if(seq===liveSequence)note.textContent=e.message||"Prévia indisponível.";
+                  }
                   finally{preview.disabled=false;}
                 }
                 preview.addEventListener("click",loadPreview);
                 automaticPreviews.push(loadPreview);
-                use.addEventListener("click",async()=>{if(!blob||seq!==liveSequence)return;use.disabled=true;try{await applyLiveCover(blob,key,"front",region.value);}catch(e){note.textContent="Não foi possível salvar a imagem: "+(e.message||"erro");use.disabled=false;}});
+                use.addEventListener("click",async()=>{if(seq!==liveSequence||(!blob&&!webFallbackUrl))return;use.disabled=true;try{if(blob)await applyLiveCover(blob,key,"front",region.value);else await applyWebImage(key,"front",webFallbackUrl);}catch(e){note.textContent="Não foi possível salvar a imagem: "+(e.message||"erro");use.disabled=false;}});
                 const assets=document.createElement("button");assets.type="button";assets.className="ui";assets.textContent="Ver assets";
                 const assetPanel=document.createElement("div");assetPanel.hidden=true;assetPanel.style.cssText="display:grid;gap:6px";
                 assets.addEventListener("click",()=>{
@@ -1878,10 +1887,18 @@ jobs:
                   try{
                     for(const [kind,face,label] of [["box-2D","front","frente"],["box-2D-side","spine","lombada"],["box-2D-back","back","verso"]]){
                       note.textContent="Baixando "+label+"...";
-                      const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
-                      const encoded=await encodeLiveCover(b,true);
-                      staged[face]=encoded.data;
-                      if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=encoded.aspect;
+                      try{
+                        const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
+                        const encoded=await encodeLiveCover(b,true);
+                        staged[face]=encoded.data;
+                        if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=encoded.aspect;
+                      }catch(err){
+                        note.textContent="SS indisponível — "+label+" da web...";
+                        const data=await(await liveRequest("/image-search",{q:(coverQuery.value.trim()||(view[selected]&&view[selected].t)||"").slice(0,140),type:face})).json();
+                        const items=Array.isArray(data.results)?data.results:[];const url=items.length?(items[0].full||items[0].thumb):"";
+                        if(!url)throw err;
+                        staged[face]=url;
+                      }
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
                     if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null)){
