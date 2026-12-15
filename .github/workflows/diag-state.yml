@@ -10,6 +10,7 @@ jobs:
     steps:
       - name: Ler /state-all (publico)
         run: |
+          for k in "PlayStation%7CGenei%20Tougi%3A%20Shadow%20Struggle" "PlayStation%7CGenei%20Tougi%20-%20Shadow%20Struggle"; do echo "GET /state $k"; curl -s -H "Origin: https://unrealwins.github.io" "https://estante3d-search.maikeandre.workers.dev/state?key=$k" | head -c 300; echo; done
           curl -s -H "Origin: https://unrealwins.github.io" "https://estante3d-search.maikeandre.workers.dev/state-all" -o all.json -w "HTTP %{http_code} %{size_download} bytes\n"
           python3 -c "
           import json
