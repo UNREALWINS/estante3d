@@ -1888,21 +1888,24 @@ jobs:
                     for(const [kind,face,label] of [["box-2D","front","frente"],["box-2D-side","spine","lombada"],["box-2D-back","back","verso"]]){
                       note.textContent="Baixando "+label+"...";
                       try{
-                        const b=await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
+                        if(face==="front"&&!blob&&webFallbackUrl){staged[face]=webFallbackUrl;if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;continue;}
+                        const b=(face==="front"&&blob)?blob:await(await liveRequest("/media",{system,id:game.id,kind,region:chosen})).blob();
                         const encoded=await encodeLiveCover(b,true);
                         staged[face]=encoded.data;
                         if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))meta[face]=encoded.aspect;
                       }catch(err){
-                        note.textContent="SS indisponível — "+label+" da web...";
-                        const data=await(await liveRequest("/image-search",{q:(coverQuery.value.trim()||(view[selected]&&view[selected].t)||"").slice(0,140),type:face})).json();
-                        const items=Array.isArray(data.results)?data.results:[];const url=items.length?(items[0].full||items[0].thumb):"";
-                        if(!url)throw err;
-                        staged[face]=url;
+                        try{
+                          note.textContent="SS indisponível — "+label+" da web...";
+                          const data=await(await liveRequest("/image-search",{q:(coverQuery.value.trim()||(view[selected]&&view[selected].t)||"").slice(0,140),type:face})).json();
+                          const items=Array.isArray(data.results)?data.results:[];const url=items.length?(items[0].full||items[0].thumb):"";
+                          if(url)staged[face]=url;
+                        }catch(_){}
                       }
                       if(seq!==liveSequence||selected==null||ovrKey(view[selected])!==key)return;
                     }
+                    if(!staged.front){note.textContent="Não foi possível obter a capa (ScreenScraper bloqueado e web sem resultado).";return;}
                     if(commitLiveFaces(key,staged,/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key)?meta:null)){
-                      note.textContent="Salvando no servidor...";await saveGameState(key,{front:staged.front,back:staged.back,spine:staged.spine});document.getElementById("dOvrMsg").textContent="Frente, verso e lombada aplicados e salvos no servidor.";note.textContent="Salvo no servidor.";
+                      note.textContent="Salvando no servidor...";const _pl={};for(const _f of ["front","back","spine"])if(staged[_f])_pl[_f]=staged[_f];await saveGameState(key,_pl);document.getElementById("dOvrMsg").textContent="Capa aplicada e salva no servidor.";note.textContent="Salvo no servidor.";
                     }
                   }catch(e){note.textContent="Nenhuma face alterada: "+e.message;}finally{all.disabled=false;}
                 };
