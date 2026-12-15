@@ -1,0 +1,28 @@
+name: Diagnostico estado (temporario)
+on:
+  push:
+    branches: [diag-state]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ler /state-all (publico)
+        run: |
+          curl -s -H "Origin: https://unrealwins.github.io" "https://estante3d-search.maikeandre.workers.dev/state-all" -o all.json -w "HTTP %{http_code} %{size_download} bytes\n"
+          python3 - <<'PY'
+          import json
+          d=json.load(open('all.json')); g=d.get('games',{})
+          def kind(v):
+              if isinstance(v,str): return ('data:%dKB'%(len(v)//1024)) if v.startswith('data:') else ('url:'+v[:70])
+              return json.dumps(v)
+          print('jogos com estado:',len(g))
+          nd=sum(1 for st in g.values() for f in ('front','back','spine') if str(st.get(f,'')).startswith('data:'))
+          nu=sum(1 for st in g.values() for f in ('front','back','spine') if str(st.get(f,'')).startswith('http'))
+          print('faces data: =',nd,' faces url =',nu)
+          for k in sorted(g):
+              if 'Genei' in k or 'Iron Man' in k: print('>>',k,{f:kind(v) for f,v in g[k].items()})
+          print('--- todos (chave: campos) ---')
+          for k in sorted(g): print(k,'|',','.join(f+'='+kind(v)[:14] for f,v in g[k].items()))
+          PY
