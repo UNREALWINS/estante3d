@@ -8,11 +8,15 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Saude do worker (sem senha)
+      - name: Ler /state-all (publico)
         run: |
-          B="https://estante3d-search.maikeandre.workers.dev"
-          for p in /auth /image-search /search /state-all; do
-            echo "== $p"; curl -s -o body.txt -D h.txt -H "Origin: https://unrealwins.github.io" "$B$p" -w "HTTP %{http_code} em %{time_total}s\n"
-            grep -i "access-control-allow-origin" h.txt; head -c 160 body.txt; echo
-          done
-          echo "== preflight OPTIONS"; curl -s -o /dev/null -D - -X OPTIONS -H "Origin: https://unrealwins.github.io" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization" "$B/image-search" | grep -i "HTTP/\|access-control"
+          curl -s -H "Origin: https://unrealwins.github.io" "https://estante3d-search.maikeandre.workers.dev/state-all" -o all.json -w "HTTP %{http_code} %{size_download} bytes\n"
+          python3 -c "
+          import json
+          g=json.load(open('all.json')).get('games',{})
+          print('jogos com estado:',len(g))
+          def kind(v):
+              if isinstance(v,str): return ('data %dKB'%(len(v)//1024)) if v.startswith('data:') else ('url '+v[:60])
+              return json.dumps(v)
+          for k in sorted(g): print('>>',k,'|',' ; '.join(f+'='+kind(v) for f,v in g[k].items()))
+          "
