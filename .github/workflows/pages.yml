@@ -1747,7 +1747,7 @@ jobs:
               if(selected==null||ovrKey(view[selected])!==key)return false;
               const previous=FACE_OVR[key]||{};
               const proposed={...FACE_OVR,[key]:{...previous,...faces,...(meta?{n64meta:{...(previous.n64meta||{}),...meta}}:{})}};
-              localStorage.setItem("shelf.faces",JSON.stringify(proposed));FACE_OVR=proposed;
+              try{localStorage.setItem("shelf.faces",JSON.stringify(proposed));}catch(_){}FACE_OVR=proposed;
               const idx=selected;const old=pool.get(idx);if(old){old.remove();pool.delete(idx);}if(/^(Nintendo 64|Family Computer \/ Famicom|Super Famicom|SNES|Saturn|Dreamcast|Neo Geo CD|Genesis \/ Mega Drive|Sega Master System|Sega CD|Sega 32X|PlayStation 3|PlayStation 4|PlayStation 5|PSP|PlayStation Vita|GameCube|Wii|Wii U|Nintendo DS|Nintendo 3DS|Nintendo Switch|Nintendo Switch 2|Xbox|Xbox 360|Xbox One|Xbox Series X|Game Boy|Game Boy Color|Game Boy Advance|Game Gear|Neo Geo Pocket Color|PC Engine|Family Computer Disk System|Commodore 64|N-Gage|Game & Watch|Leapster|Neo Geo MVS|PlayStation|PlayStation 2|NES|Atari 2600\/VCS|Neo Geo AES|PC)\|/.test(key))buildLayout();render(true);selected=null;select(idx);
               return true;
           }
