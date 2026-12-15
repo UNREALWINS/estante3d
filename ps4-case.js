@@ -41,3 +41,16 @@ var PS4_CASE_MODEL = {
   }
 };
 CASE_MODELS.ps4 = PS4_CASE_MODEL;
+
+/* PS5: mesmo estojo azul do PS4 (mesmas medidas e cores); muda só o encarte,
+   que tem a faixa superior branca. Por isso o topo só é recortado quando for
+   plástico azul de verdade, e o recorte exige as duas laterais + a base. */
+var PS5_CASE_MODEL = Object.assign({}, PS4_CASE_MODEL, {
+  key: "ps5",
+  frame: {
+    line: PS4_CASE_MODEL.frame.line,
+    topLine: function (r, g, b, sat, sd, lum) { return b >= 215 && b - r >= 120 && sd <= 28; },
+    framed: function (t, b, l, r) { return l && r && b; }
+  }
+});
+CASE_MODELS.ps5 = PS5_CASE_MODEL;
