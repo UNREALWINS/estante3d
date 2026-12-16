@@ -41,7 +41,11 @@ var CASE_MODELS = { ps3: PS3_CASE_MODEL };
 
 function caseModelFor(g, s) {
   if (!g || !s || s.material === "metal") return null;
-  return CASE_MODELS[g.key] || null;
+  var M = CASE_MODELS[g.key] || null;
+  // Modelos que só valem para um material (ex.: DVD de plástico; o GameCube
+  // japonês de papelão fica de fora).
+  if (M && M.materials && M.materials.indexOf(s.material) < 0) return null;
+  return M;
 }
 function ps3UsesModel(g, s) { return !!caseModelFor(g, s); }
 
@@ -124,7 +128,7 @@ function ps3DressPrint(M, face, role, m, k, stretch, mirror) {
   face.replaceChildren();
   face.style.background = "";
   face.classList.add("ps3-face", "ps3-" + role);
-  if (M.cls) face.classList.add(M.cls);
+  if (M.cls) face.classList.add.apply(face.classList, M.cls.split(" "));
   face.style.borderRadius = ps3Px((role === "spine" ? M.radius.side : M.radius.face) * k);
 
   var sleeve = document.createElement("div");
@@ -223,6 +227,20 @@ function ps3FrameFromPixels(M, img) {
     var mean = sl / n, sd = Math.sqrt(Math.max(0, sl2 / n - mean * mean));
     return M.frame.line(sr / n, sg / n, sb / n, sat / n, sd, mean);
   }
+  // segments (opcional): foto de caixa em fundo variado (parede + mesa). A linha
+  // conta como borda se cada trecho for plástico/fundo do modelo ou liso.
+  function plasticSeg(n, at) {
+    var parts = M.frame.segments, size = Math.floor(n / parts);
+    if (!parts || size < 4) return plastic(n, at);
+    for (var p = 0; p < parts; p++) {
+      var off = p * size, m = p === parts - 1 ? n - off : size;
+      var sl = 0, sl2 = 0;
+      for (var i = 0; i < m; i++) { var o = at(off + i) * 4, l = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]; sl += l; sl2 += l * l; }
+      var mean = sl / m, sd = Math.sqrt(Math.max(0, sl2 / m - mean * mean));
+      if (sd > 16 && !plastic(m, function (i) { return at(off + i); })) return false;
+    }
+    return true;
+  }
   var lim = M.fit.maxCrop;
   function scan(len, isPlastic) { var k = 0; while (k < Math.floor(len * lim) && isPlastic(k)) k++; return k; }
   // topLine (opcional): regra própria para o topo, quando a faixa impressa do
@@ -232,9 +250,9 @@ function ps3FrameFromPixels(M, img) {
   var t;
   try { t = scan(ch, function (j) { return plastic(cw, function (i) { return j * cw + i; }); }); }
   finally { M.frame.line = line; }
-  var b = scan(ch, function (j) { return plastic(cw, function (i) { return (ch - 1 - j) * cw + i; }); });
-  var l = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + i; }); });
-  var r = scan(cw, function (i) { return plastic(ch, function (j) { return j * cw + (cw - 1 - i); }); });
+  var b = scan(ch, function (j) { return plasticSeg(cw, function (i) { return (ch - 1 - j) * cw + i; }); });
+  var l = scan(cw, function (i) { return plasticSeg(ch, function (j) { return j * cw + i; }); });
+  var r = scan(cw, function (i) { return plasticSeg(ch, function (j) { return j * cw + (cw - 1 - i); }); });
   // Lados com faixa de plástico de pelo menos 1,5%; a regra de quais lados
   // bastam é do modelo (PS3: topo + outro lado, ou 3 lados).
   var q = 0.015;
@@ -258,7 +276,7 @@ function ps3MoldLines(model, role, W, H, k, mirror, T) {
   layers.push(ps3Line("h", T - M.step * k, ink.lo), ps3Line("h", T - M.step * k + 1, ink.hi));
   // Borda inferior: rebordo duplo.
   layers.push(ps3Line("h", H - M.base[1] * k, ink.hi), ps3Line("h", H - M.base[0] * k, ink.lo));
-  layers.push("linear-gradient(0deg,rgba(60,70,82,.16) 0px,transparent " + ps3Px(M.base[0] * k) + ")");
+  layers.push("linear-gradient(0deg," + (ink.baseShade || "rgba(60,70,82,.16)") + " 0px,transparent " + ps3Px(M.base[0] * k) + ")");
   if (role !== "spine") {
     // Lado da abertura: nervura vertical dupla (frente à direita, verso à esquerda).
     var a = M.ridge[0] * k, b = M.ridge[1] * k;
@@ -276,7 +294,7 @@ function ps3DressEdge(model, face, role, k) {
   face.replaceChildren();
   face.style.background = "";
   face.classList.add("ps3-edge", "ps3-" + role);
-  if (model.cls) face.classList.add(model.cls);
+  if (model.cls) face.classList.add.apply(face.classList, model.cls.split(" "));
   face.style.borderRadius = ps3Px(model.radius.side * k);
   if (role === "opening") {
     // Divisão entre as duas metades da caixa, no meio da espessura.

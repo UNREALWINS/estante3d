@@ -1,0 +1,32 @@
+/* ==========================================================================
+   Caixas tipo DVD — cores do plástico por plataforma (ver dvd-case.js)
+   Reaproveita as camadas .ps3-*; só troca as cores. Sem filtros: leve no iPhone.
+   ========================================================================== */
+.dvd-ps2.ps3-face, .dvd-ps2.ps3-edge { --ps3-plastic-hi: #343437; --ps3-plastic: #19191b; --ps3-plastic-lo: #0a0a0b; }
+.dvd-gc.ps3-face, .dvd-gc.ps3-edge { --ps3-plastic-hi: #38383a; --ps3-plastic: #1d1d1f; --ps3-plastic-lo: #0c0c0d; }
+.dvd-wii.ps3-face, .dvd-wii.ps3-edge { --ps3-plastic-hi: #ffffff; --ps3-plastic: #f1f2f3; --ps3-plastic-lo: #d9dbde; }
+.dvd-wiiu.ps3-face, .dvd-wiiu.ps3-edge { --ps3-plastic-hi: #62cdf2; --ps3-plastic: #1c9fd0; --ps3-plastic-lo: #0b79a8; }
+.dvd-xbox.ps3-face, .dvd-xbox.ps3-edge { --ps3-plastic-hi: #7fcc42; --ps3-plastic: #4fa82a; --ps3-plastic-lo: #2e7a1a; }
+.dvd-x360.ps3-face, .dvd-x360.ps3-edge { --ps3-plastic-hi: #c3e35a; --ps3-plastic: #92c42e; --ps3-plastic-lo: #64921a; }
+
+/* Topo/base levemente mais escuros que as faces grandes. */
+.dvd-case.ps3-edge.ps3-cap-x, .dvd-case.ps3-edge.ps3-cap-y { filter: none; --ps3-plastic-hi: var(--ps3-plastic); }
+
+/* Fundo do encarte (aparece só enquanto a arte carrega). */
+.dvd-ps2 .ps3-insert, .dvd-gc .ps3-insert { background: #000; }
+.dvd-wii .ps3-insert { background: #fff; }
+.dvd-wiiu .ps3-insert { background: #0c7fb0; }
+.dvd-xbox .ps3-insert { background: #0d0d0d; }
+.dvd-x360 .ps3-insert { background: #f4f6f2; }
+
+/* Película: filete claro e leve brilho no alto do encarte. */
+.dvd-case .ps3-sleeve {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26), 0 0 0 .5px rgba(0, 0, 0, .35);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0) 5%);
+}
+.dvd-ps2 .ps3-mold, .dvd-gc .ps3-mold { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), inset 0 0 2px rgba(0, 0, 0, .7); }
+.dvd-wii .ps3-mold { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), inset 0 0 2px rgba(110, 115, 120, .45); }
+.dvd-wiiu .ps3-mold, .dvd-xbox .ps3-mold, .dvd-x360 .ps3-mold { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 0 2px rgba(0, 30, 0, .45); }
+.dvd-case.ps3-face.jewel-glass-face::after {
+  background: linear-gradient(118deg, rgba(255, 255, 255, .15) 0%, rgba(255, 255, 255, .05) 12%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, .04) 88%, rgba(255, 255, 255, .08) 100%);
+}
