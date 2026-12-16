@@ -1,0 +1,98 @@
+/* ==========================================================================
+   Modelo físico das caixas tipo DVD (keep case / Amaray) — PS2, GameCube,
+   Wii, Wii U, Xbox clássico e Xbox 360
+   --------------------------------------------------------------------------
+   Todas usam o mesmo estojo de DVD: 135 x 190 x 14 mm fechado, película
+   transparente por cima do encarte e encarte de 129,5 x 183 mm. Muda o
+   plástico (cor, opacidade), o raio dos cantos e o que conta como borda
+   plástica numa foto. Mesmo motor em camadas do PS3/PS4 (ps3-case.js).
+   ========================================================================== */
+function dvdCaseModel(o) {
+  return {
+    key: o.key,
+    cls: "dvd-case dvd-" + o.key,
+    materials: ["plastic"],
+    // Estojo fechado, em mm. Profundidade 14 (caixas mais grossas de vários
+    // discos continuam com a espessura medida no scan, ver dvdCaseDepth).
+    outer: { w: 135, h: 190, d: 14 },
+    // Encarte de 129,5 x 183: 3,5 mm em cima e embaixo; do lado da dobradiça
+    // a película dobra rente (1,5), do lado da abertura fica a borda (4,0).
+    front: Object.assign({ top: 3.5, bottom: 3.5, hinge: 1.5, open: 4.0 }, o.front || {}),
+    spine: Object.assign({ top: 3.5, bottom: 3.5, side: 0.4 }, o.spine || {}),
+    radius: Object.assign({ face: 2.5, side: 1.2 }, o.radius || {}),
+    mold: Object.assign({ rim: [0.6, 1.4], rimShade: 1.8, step: 0.9, ridge: [1.0, 2.4], base: [0.9, 2.2], wall: 1.0 }, o.mold || {}),
+    fit: { cover: 0.12, clean: 0.025, maxCrop: 0.26, spineFill: true, fillChildren: true },
+    // Fotos de caixa em fundo variado: bordas laterais e de baixo avaliadas em 6 trechos.
+    frame: Object.assign({ segments: 6 }, o.frame),
+    ink: o.ink
+  };
+}
+
+/* Regras de borda plástica embutida na foto (r,g,b médios da linha). */
+var DVD_FRAME = {
+  bg: function (r, g, b, sat, sd, lum) { return lum >= 200 && sat <= 30 && sd <= 20; },
+  light: function (r, g, b, sat, sd, lum) { return lum >= 145 && sat <= 55 && sd <= 30; },
+  dark: function (r, g, b, sat, sd, lum) { return lum <= 45 && sd <= 14; },
+  blue: function (r, g, b, sat, sd) { return b >= 150 && b - r >= 90 && sd <= 28; },
+  green: function (r, g, b, sat, sd) { return g >= 140 && g - b >= 60 && g - r >= 10 && sd <= 28; },
+  sides: function (t, b, l, r) { return l && r && b; },
+  sidesTop: function (t, b, l, r) { return l && r && (t || b); }
+};
+function dvdAny() {
+  var fs = Array.prototype.slice.call(arguments);
+  return function (r, g, b, sat, sd, lum) { for (var i = 0; i < fs.length; i++) if (fs[i](r, g, b, sat, sd, lum)) return true; return false; };
+}
+
+var DARK_INK = { hi: "rgba(255,255,255,.16)", lo: "rgba(0,0,0,.55)", rimShade: "rgba(255,255,255,.08)", seam: "rgba(0,0,0,.7)", baseShade: "rgba(0,0,0,.3)" };
+
+var DVD_CASE_MODELS = {
+  // PS2: preto opaco. A faixa "PlayStation 2" do encarte também é preta, por
+  // isso o topo de uma foto só é recortado se for fundo claro.
+  ps2: dvdCaseModel({
+    key: "ps2",
+    frame: { line: dvdAny(DVD_FRAME.dark, DVD_FRAME.bg), topLine: DVD_FRAME.bg, framed: DVD_FRAME.sides },
+    ink: DARK_INK
+  }),
+  // GameCube (EUA/Europa): preto opaco, mesmo estojo de DVD; por dentro só
+  // muda o suporte de mini-DVD e o encaixe do cartão de memória.
+  gc: dvdCaseModel({
+    key: "gc",
+    front: { bottom: 4.0 },
+    frame: { line: dvdAny(DVD_FRAME.dark, DVD_FRAME.bg), topLine: DVD_FRAME.bg, framed: DVD_FRAME.sides },
+    ink: DARK_INK
+  }),
+  // Wii: branco opaco, cantos mais arredondados (estojo Nintendo).
+  wii: dvdCaseModel({
+    key: "wii",
+    radius: { face: 4.0, side: 2.0 },
+    frame: { line: DVD_FRAME.light, framed: DVD_FRAME.sidesTop },
+    ink: { hi: "rgba(255,255,255,.9)", lo: "rgba(120,124,130,.35)", rimShade: "rgba(255,255,255,.6)", seam: "rgba(110,114,120,.5)" }
+  }),
+  // Wii U: o mesmo estojo do Wii em azul translúcido. A faixa azul do topo
+  // é impressa no encarte, então o topo não conta como plástico.
+  wiiu: dvdCaseModel({
+    key: "wiiu",
+    radius: { face: 4.0, side: 2.0 },
+    frame: { line: dvdAny(DVD_FRAME.blue, DVD_FRAME.bg), topLine: DVD_FRAME.bg, framed: DVD_FRAME.sides },
+    ink: { hi: "rgba(200,240,255,.7)", lo: "rgba(0,50,80,.42)", rimShade: "rgba(190,235,255,.4)", seam: "rgba(0,45,75,.6)" }
+  }),
+  // Xbox clássico: verde opaco; a faixa preta com o logo é do encarte.
+  xbox: dvdCaseModel({
+    key: "xbox",
+    frame: { line: dvdAny(DVD_FRAME.green, DVD_FRAME.bg), framed: DVD_FRAME.sidesTop },
+    ink: { hi: "rgba(210,255,180,.55)", lo: "rgba(10,50,10,.45)", rimShade: "rgba(200,255,170,.3)", seam: "rgba(10,45,10,.6)" }
+  }),
+  // Xbox 360: verde translúcido; a faixa branca/verde do topo é do encarte.
+  x360: dvdCaseModel({
+    key: "x360",
+    frame: { line: dvdAny(DVD_FRAME.green, DVD_FRAME.bg), topLine: DVD_FRAME.green, framed: DVD_FRAME.sidesTop },
+    ink: { hi: "rgba(235,255,190,.7)", lo: "rgba(40,70,0,.42)", rimShade: "rgba(230,255,170,.42)", seam: "rgba(40,65,0,.6)" }
+  })
+};
+for (var dvdKey in DVD_CASE_MODELS) CASE_MODELS[dvdKey] = DVD_CASE_MODELS[dvdKey];
+
+/* Espessura: 14 mm (estojo padrão); só caixas claramente mais grossas
+   (2+ discos, 18 a 30 mm no scan da lombada) mantêm a medida do scan. */
+function dvdCaseDepth(scanDepth) {
+  return scanDepth >= 18 && scanDepth <= 30 ? Math.round(scanDepth * 10) / 10 : 14;
+}

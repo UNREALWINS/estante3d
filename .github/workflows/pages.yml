@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css']
   workflow_dispatch:
 permissions:
   contents: read
@@ -989,7 +989,7 @@ jobs:
             const w=jp?105:135,h=jp?147:190,standard=jp?15:14;
             const raw=meta.spine,ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
             const depth=ratio*h;
-            const d=depth>=8&&depth<=32?Math.round(depth*10)/10:standard;
+            const d=jp?(depth>=8&&depth<=32?Math.round(depth*10)/10:standard):dvdCaseDepth(depth);
             return {...base,w,h,d,body:g.key==="gc"?(jp?"#d8d5cf":"#151515"):g.key==="wii"?"#f3f3f3":"#1596c5",material:jp?"cardboard":"plastic"};
           }
           function nintendoCardCase(g,base){
@@ -1014,7 +1014,7 @@ jobs:
             const standard=old||metal?14:12.5;
             const raw=meta.spine,ratio=Number.isFinite(raw)&&raw>0?Math.min(raw,1/raw):0;
             const depth=ratio*h;
-            const d=depth>=standard*.75&&depth<=standard*2?Math.round(depth*10)/10:standard;
+            const d=old&&!metal?dvdCaseDepth(depth):depth>=standard*.75&&depth<=standard*2?Math.round(depth*10)/10:standard;
             const colors={xbox:"#238230",x360:"#75a82e",xone:"#107c10",xsx:"#16821b",seriesx:"#16821b"};
             return {...base,w,h,d,body:metal?"#777a80":colors[g.key]||"#107c10",material:metal?"metal":"plastic"};
           }
@@ -1065,8 +1065,7 @@ jobs:
               return {...base,w,h,d,jewel:true,material:"jewel"};
             }
             if(g.key==="ps2"){
-              const depth=ratio*190;
-              const d=depth>=10&&depth<=30?Math.round(depth*10)/10:14;
+              const d=dvdCaseDepth(ratio*190);
               return {...base,w:135,h:190,d,material:"plastic"};
             }
             let w=g.key==="nes"?127:140,h=g.key==="nes"?179:194;
@@ -2251,8 +2250,8 @@ jobs:
           s=s.replace('  cube.append(back,spL,spR,top,bot,front);','  if(gameStretch(g))cube.classList.add("stretch-art");\n  alignJewelFront(front,g);\n  stretchLongboxFront(front,g);\n  cube.append(back,spL,spR,top,bot,front);',1)
           # Modelos físicos das caixas de PS3 e PS4 (ps3-case.js = motor + PS3, ps4-case.js = medidas PS4):
           # mesma montagem na prateleira e no 360.
-          ps3_js=pathlib.Path('ps3-case.js').read_text(encoding='utf-8')+'\n'+pathlib.Path('ps4-case.js').read_text(encoding='utf-8')
-          ps3_css=pathlib.Path('ps3-case.css').read_text(encoding='utf-8')+'\n'+pathlib.Path('ps4-case.css').read_text(encoding='utf-8')
+          ps3_js='\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in ('ps3-case.js','ps4-case.js','dvd-case.js'))
+          ps3_css='\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in ('ps3-case.css','ps4-case.css','dvd-case.css'))
           assert s.count('function makeBox(L){')==1
           s=s.replace('function makeBox(L){',ps3_js+'\nfunction makeBox(L){',1)
           assert s.count('</head>')==1
