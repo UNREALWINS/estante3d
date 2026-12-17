@@ -101,12 +101,17 @@ function dvdCaseDepth(scanDepth) {
 
 /* Compensação de largura visual — referência 297/264 = 1,125.
    A geometria original do encarte continua sendo usada para fatiar wraps.
-   Não afeta GameCube, jewel cases, steelbooks nem edições de medidas próprias.
+   Jewel cases e steelbooks não são afetados.
    As duas funções são declaradas no motor da estante no mesmo script. */
 function dvdDisplayWidth(g, spec) {
-  if (!g || !spec || spec.material !== "plastic" || spec.jewel === true ||
-      ["ps2", "wii", "wiiu", "xbox", "x360"].indexOf(g.key) < 0 ||
-      spec.w !== 135 || spec.h !== 190) return spec;
+  if (!g || !spec || spec.jewel === true || spec.material === "jewel" ||
+      spec.material === "metal" || !Number.isFinite(spec.w) || spec.w <= 0 ||
+      spec.dvdScanWidth) return spec;
+  var standardDvd = ["ps2", "wii", "wiiu", "xbox", "x360"].indexOf(g.key) >= 0 &&
+    spec.material === "plastic" && spec.w === 135 && spec.h === 190;
+  var expanded = ["snes", "gc", "ps3", "ps4", "ps5", "xone", "xsx", "seriesx"].indexOf(g.key) >= 0 ||
+    /^Xbox (One|Series X|Series S|Series X\/S)$/i.test(g.p || "");
+  if (!standardDvd && !expanded) return spec;
   return Object.assign({}, spec, { w: spec.w * 1.125, dvdScanWidth: spec.w });
 }
 function dvdWrapSpec(spec) {
