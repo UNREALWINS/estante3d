@@ -50,6 +50,8 @@ var DVD_CASE_MODELS = {
   // isso o topo de uma foto só é recortado se for fundo claro.
   ps2: dvdCaseModel({
     key: "ps2",
+    // Lombada PS2: encarte de ponta a ponta, sem margem de plástico.
+    spine: { top: 0, bottom: 0, side: 0 },
     frame: { line: dvdAny(DVD_FRAME.dark, DVD_FRAME.bg), topLine: DVD_FRAME.bg, framed: DVD_FRAME.sides },
     ink: DARK_INK
   }),
