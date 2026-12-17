@@ -98,3 +98,29 @@ for (var dvdKey in DVD_CASE_MODELS) CASE_MODELS[dvdKey] = DVD_CASE_MODELS[dvdKey
 function dvdCaseDepth(scanDepth) {
   return scanDepth >= 18 && scanDepth <= 30 ? Math.round(scanDepth * 10) / 10 : 14;
 }
+
+/* Compensação de largura visual — referência 297/264 = 1,125.
+   A geometria original do encarte continua sendo usada para fatiar wraps.
+   Não afeta GameCube, jewel cases, steelbooks nem edições de medidas próprias.
+   As duas funções são declaradas no motor da estante no mesmo script. */
+function dvdDisplayWidth(g, spec) {
+  if (!g || !spec || spec.material !== "plastic" || spec.jewel === true ||
+      ["ps2", "wii", "wiiu", "xbox", "x360"].indexOf(g.key) < 0 ||
+      spec.w !== 135 || spec.h !== 190) return spec;
+  return Object.assign({}, spec, { w: spec.w * 1.125, dvdScanWidth: spec.w });
+}
+function dvdWrapSpec(spec) {
+  return spec && spec.dvdScanWidth ? Object.assign({}, spec, { w: spec.dvdScanWidth }) : spec;
+}
+(function installDvdDisplayWidth() {
+  // Mantém a mesma correção no layout da estante e no modelo 360°.
+  // Não muda as dimensões originais usadas para recortar a arte.
+  if (typeof physicalCaseSpec !== "function" || typeof wrapFrac !== "function") return;
+  var baseSpec = physicalCaseSpec, baseWrapFrac = wrapFrac;
+  wrapFrac = function (source, spec) {
+    return baseWrapFrac.call(this, source, dvdWrapSpec(spec));
+  };
+  physicalCaseSpec = function (g) {
+    return dvdDisplayWidth(g, baseSpec.call(this, g));
+  };
+})();
