@@ -129,3 +129,17 @@ function dvdWrapSpec(spec) {
     return dvdDisplayWidth(g, baseSpec.call(this, g));
   };
 })();
+
+/* Compensação inversa na janela de detalhes, sem alterar a prateleira.
+   Só os modelos que receberam a ampliação anterior são ajustados. */
+function dvdDetailWidth(spec, host) {
+  if (!spec || !spec.dvdScanWidth || !host || host.id !== "dCover") return spec;
+  return Object.assign({}, spec, { w: spec.w * 0.875 });
+}
+(function installDvdDetailWidth() {
+  if (typeof buildCube !== "function") return;
+  var baseBuildCube = buildCube;
+  buildCube = function (g, spec, host) {
+    return baseBuildCube.call(this, g, dvdDetailWidth(spec, host), host);
+  };
+})();
