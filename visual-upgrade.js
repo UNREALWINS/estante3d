@@ -156,3 +156,39 @@
     finally{busy=false;save.disabled=false;Object.values(fields).forEach(function(f){f.input.disabled=false;});}
   });
 })();
+
+/* A janela 360° do PS2 usa uma câmera ortográfica com altura de 240 px.
+   Garanta que o viewport comporte a diagonal horizontal da caixa em todos
+   os ângulos, sem modificar a geometria nem a escala do modelo. */
+(function(){
+  "use strict";
+  if(typeof buildCube!=="function"||typeof mountPS2Case!=="function")return;
+  var baseBuild=buildCube,baseMount=mountPS2Case,styles=new WeakMap();
+  function restore(host){
+    var old=styles.get(host);if(!old)return;
+    host.style.minWidth=old.minWidth;host.style.overflow=old.overflow;
+    styles.delete(host);
+  }
+  buildCube=function(g,s,host){
+    if(host&&host.id==="dCover"){
+      restore(host);
+      if(g&&g.key==="ps2"){
+        styles.set(host,{minWidth:host.style.minWidth,overflow:host.style.overflow});
+        host.style.overflow="visible";
+      }
+    }
+    return baseBuild.call(this,g,s,host);
+  };
+  mountPS2Case=function(cube,g,s,host){
+    if(g&&g.key==="ps2"&&host&&host.id==="dCover"&&s&&s.h>0){
+      // A câmera mantém 240 px de altura aparente, independentemente
+      // da altura do host. A maior largura projetada é hypot(w,d).
+      var needed=Math.ceil(240*Math.hypot(s.w,s.d)/s.h)+16;
+      if(host.clientWidth<needed)host.style.minWidth=needed+"px";
+      // Se a tela não comportar o viewport, o modelo CSS existente
+      // permanece visível em vez de iniciar um canvas que corta a capa.
+      if(host.clientWidth<needed)return;
+    }
+    return baseMount.call(this,cube,g,s,host);
+  };
+})();
