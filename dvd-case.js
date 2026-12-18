@@ -109,7 +109,7 @@ function dvdDisplayWidth(g, spec) {
       spec.dvdScanWidth) return spec;
   var standardDvd = ["ps2", "wii", "wiiu", "xbox", "x360"].indexOf(g.key) >= 0 &&
     spec.material === "plastic" && spec.w === 135 && spec.h === 190;
-  var expanded = ["snes", "gc", "ps3", "ps4", "ps5", "xone", "xsx", "seriesx"].indexOf(g.key) >= 0 ||
+  var expanded = ["snes", "gc", "ps3", "ps4", "ps5", "xone", "xsx", "seriesx", "fds"].indexOf(g.key) >= 0 ||
     /^Xbox (One|Series X|Series S|Series X\/S)$/i.test(g.p || "");
   if (!standardDvd && !expanded) return spec;
   return Object.assign({}, spec, { w: spec.w * 1.125, dvdScanWidth: spec.w });
@@ -132,7 +132,9 @@ function dvdWrapSpec(spec) {
 
 /* Compensação inversa na janela de detalhes, sem alterar a prateleira.
    Só os modelos que receberam a ampliação anterior são ajustados. */
-function dvdDetailWidth(spec, host) {
+function dvdDetailWidth(spec, host, g) {
+  // Famicom Disk System: a mesma ampliação de 12,5% nas duas visualizações.
+  if (g && g.key === "fds") return spec;
   if (!spec || !spec.dvdScanWidth || !host || host.id !== "dCover") return spec;
   return Object.assign({}, spec, { w: spec.w * 0.875 });
 }
@@ -140,7 +142,7 @@ function dvdDetailWidth(spec, host) {
   if (typeof buildCube !== "function") return;
   var baseBuildCube = buildCube;
   buildCube = function (g, spec, host) {
-    return baseBuildCube.call(this, g, dvdDetailWidth(spec, host), host);
+    return baseBuildCube.call(this, g, dvdDetailWidth(spec, host, g), host);
   };
 })();
 
