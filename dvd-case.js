@@ -174,3 +174,46 @@ function ps1EuropeanJewel(g, spec) {
     finally{isJpPs1=baseJp;}
   };
 })();
+
+
+/* Saturn japonês: jewel case com bandeja preta frisada à esquerda,
+   conforme o estojo japonês original. A faixa é plástico, não parte do
+   encarte quadrado, por isso não modifica nem recorta o arquivo da capa. */
+function isJapaneseSaturnJewel(g, spec) {
+  if (!g || g.key !== "saturn" || !spec || spec.jewel === false ||
+      spec.h > 150 || /longbox/i.test(g.t || "")) return false;
+  if (typeof selectedCaseFormat === "function" && selectedCaseFormat(g) === "longbox") return false;
+  var k = ovrKey(g);
+  var manual = (typeof FACE_OVR !== "undefined" && FACE_OVR[k] || {}).n64meta || {};
+  var scan = (typeof N64_SHAPES !== "undefined" && N64_SHAPES[k]) || {};
+  var cat = (typeof SS_CATALOG !== "undefined" && SS_CATALOG[k]) || [];
+  var jp = /^(jp|jpn|japan|japanese|ntsc-j|jap[aã]o|japon[eê]s)$/i;
+  if (manual.region) return jp.test(String(manual.region).trim());
+  if (/[\[(](?:jp|jpn|japan|japanese|ntsc-j|jap[aã]o|japon[eê]s)[\])]/i.test(g.t || "")) return true;
+  if (/[\[(](?:us|usa|ntsc-u|pal|eu|eur|europe)[\])]/i.test(g.t || "")) return false;
+  return jp.test(String(scan.region || (cat[0] && cat[0].region) || "").trim());
+}
+(function installJapaneseSaturnHinge() {
+  if (typeof alignJewelFront !== "function" || typeof physicalCaseSpec !== "function") return;
+  var baseAlign = alignJewelFront;
+  alignJewelFront = function(front, g) {
+    var result = baseAlign.call(this, front, g);
+    if (!front || !g || g.key !== "saturn" || !isJapaneseSaturnJewel(g, physicalCaseSpec(g))) return result;
+    var w = parseFloat(front.style.width), h = parseFloat(front.style.height);
+    if (!(w > h && h > 0) || front.querySelector(":scope > .saturn-jewel-left")) return result;
+    var strip = document.createElement("div");
+    strip.className = "saturn-jewel-left";
+    strip.setAttribute("aria-hidden", "true");
+    Object.assign(strip.style, {
+      position: "absolute", left: "0", top: "0", bottom: "0",
+      width: "calc(100% - " + h + "px)", boxSizing: "border-box",
+      backgroundColor: "#171819",
+      backgroundImage: "linear-gradient(90deg, #74767855 0%, #17181900 8%, #00000020 94%, #86898d66 97%, #0b0b0b 100%), repeating-linear-gradient(90deg, #111213 0%, #111213 1.2%, #3a3b3b 1.7%, #242526 2.3%, #171819 3.3%)",
+      borderRadius: "1px 0 0 1px",
+      boxShadow: "inset 1px 0 1px #ffffff35, inset -1px 0 1px #000a",
+      pointerEvents: "none", zIndex: "2"
+    });
+    front.prepend(strip);
+    return result;
+  };
+})();
