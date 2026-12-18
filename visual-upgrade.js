@@ -290,3 +290,58 @@
   input.addEventListener("input",renderInfo);
   schedule();
 })();
+
+/* Inércia mobile: restaura o deslize no iPhone sem voltar ao render a cada
+   quadro. Mantém o limite atual de 21 caixas e os atlas de menor resolução. */
+(function(){
+  "use strict";
+  if(typeof stage==="undefined"||typeof moveShelf!=="function"||typeof stopMotion!=="function"||typeof snap!=="function")return;
+  var pending=null;
+  function mobileTouch(e){return e.pointerType==="touch"&&matchMedia("(pointer:coarse)").matches&&!matchMedia("(prefers-reduced-motion: reduce)").matches;}
+  function speedLimit(){
+    var i=nearest(centerX);if(i<0||layout.length<2)return 0;
+    var lo=Math.max(0,i-5),hi=Math.min(layout.length-1,i+5);
+    var pitch=(layout[hi].x-layout[lo].x)/Math.max(1,hi-lo);
+    // Até ~50 caixas por segundo; a desaceleração limita a distância
+    // de um flick. Adaptado à espessura dos jogos nesta região.
+    return Math.max(.25,Math.min(2.3,pitch*.05));
+  }
+  function mobileCoast(v){
+    var limit=speedLimit();if(!limit)return;
+    stopMotion();
+    v=Math.max(-limit,Math.min(limit,v));
+    var last=performance.now(),began=last,lastUpdate=last,lastIndex=nearest(centerX),tau=220;
+    // Monta a vizinhança somente após o arrasto; não carrega atlas a cada frame.
+    render(false);
+    function frame(now){
+      if(drag||selected!=null){raf=0;return;}
+      var dt=Math.max(0,Math.min(35,now-last));last=now;
+      var previous=centerX,decay=Math.exp(-dt/tau);
+      moveShelf(centerX+v*tau*(1-decay));v*=decay;
+      var index=nearest(centerX);
+      // Atualiza o conjunto virtualizado em pontos espaçados, não a cada jogo.
+      if(Math.abs(index-lastIndex)>=5&&now-lastUpdate>=120){
+        render(false);lastUpdate=now;lastIndex=index;
+      }
+      if(Math.abs(v)>.045&&Math.abs(centerX-previous)>.001&&now-began<750){
+        raf=requestAnimationFrame(frame);
+      }else{raf=0;render(false);snap();}
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  // Captura a velocidade antes do release original. Ele continua tratando
+  // toques, seleção, cancelamento e pointer capture como antes.
+  stage.addEventListener("pointerup",function(e){
+    pending=null;
+    if(!mobileTouch(e)||!drag||e.pointerId!==pid||moved<6||performance.now()-lastMove>=110)return;
+    if(Math.abs(velocity)>.08)pending={id:e.pointerId,v:velocity};
+  },true);
+  // O release original do mobile inicia um snap. Substitui só esse snap
+  // por uma desaceleração limitada, usando o mesmo RAF cancelável.
+  stage.addEventListener("pointerup",function(e){
+    var flick=pending;pending=null;
+    if(!flick||flick.id!==e.pointerId||drag||selected!=null)return;
+    mobileCoast(flick.v);
+  });
+  stage.addEventListener("pointercancel",function(){pending=null;});
+})();
