@@ -192,3 +192,101 @@
     return baseMount.call(this,cube,g,s,host);
   };
 })();
+
+/* Ficha de informações — metadados da coleção + consulta ScreenScraper.
+   Não altera as artes, descrições editadas, geometria ou dados do catálogo. */
+(function(){
+  "use strict";
+  var editor=document.getElementById("gameDescriptionWrap"),input=document.getElementById("gameDescription");
+  if(!editor||!input||typeof select!=="function"||document.getElementById("gameInfoCard"))return;
+  var card=document.createElement("section");card.id="gameInfoCard";card.hidden=true;
+  card.innerHTML='<div class="gi-head"><strong>Sobre o jogo</strong><button type="button" class="ui" id="giRefresh">Atualizar dados</button></div><p id="giSummary"></p><button type="button" class="ui" id="giMore" hidden>Ler mais</button><div class="gi-head gi-details"><strong>Ficha técnica</strong><span id="giRating" hidden></span></div><dl id="giFields"></dl><small id="giStatus" role="status"></small><div class="gi-market"><strong>Valor de mercado</strong><a id="giPrice" target="_blank" rel="noopener noreferrer">Consultar no PriceCharting</a></div><div class="gi-sources"><small id="giSources"></small><div id="giLinks"></div></div>';
+  editor.insertAdjacentElement("beforebegin",card);
+  var style=document.createElement("style");
+  style.textContent="#gameInfoCard{display:grid;gap:12px;text-align:left;margin:12px 0 8px;padding:14px;border:1px solid #ffffff1c;border-radius:12px;background:#0e141c;color:var(--ink,#eee);font-size:14px}#gameInfoCard[hidden]{display:none!important}.gi-head,.gi-market{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.gi-head strong,.gi-market strong{font-size:15px}.gi-details{padding-top:10px;border-top:1px solid #ffffff1c}#giSummary{white-space:pre-line;line-height:1.55;margin:0;color:#d3d7de;overflow-wrap:anywhere}#giMore{justify-self:start}#giMore[hidden],#giRating[hidden]{display:none!important}#giFields{display:grid;grid-template-columns:minmax(93px,1fr) minmax(0,1.65fr);gap:9px 12px;margin:0;line-height:1.35}#giFields dt{color:#a3a9b4}#giFields dd{text-align:right;margin:0;overflow-wrap:anywhere}#giRating{font-size:13px;border-radius:6px;padding:4px 7px;background:#153c32;color:#9aebc1;font-weight:bold}#giStatus,#giSources{color:#a3a9b4;line-height:1.4}.gi-market,.gi-sources{border-top:1px solid #ffffff1c;padding-top:10px}.gi-market a,.gi-sources a,#giArtLinks a{color:var(--accent,#74d0ef);text-decoration:underline;text-underline-offset:2px}#giLinks,#giArtLinks{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px;font-size:13px}#giRefresh{font-size:12px}#gameDescriptionWrap.gi-readonly #gameDescription:disabled{display:none}#giArtLinks{padding:8px;border:1px solid #ffffff20;border-radius:8px;align-items:center}#giArtLinks[hidden]{display:none!important}";
+  document.head.appendChild(style);editor.classList.add("gi-readonly");
+  var summary=card.querySelector("#giSummary"),more=card.querySelector("#giMore"),rows=card.querySelector("#giFields"),rating=card.querySelector("#giRating"),status=card.querySelector("#giStatus"),sources=card.querySelector("#giSources"),links=card.querySelector("#giLinks"),refresh=card.querySelector("#giRefresh"),price=card.querySelector("#giPrice");
+  var coverLinks=document.getElementById("coverSearchLinks"),artLinks=document.createElement("div");artLinks.id="giArtLinks";artLinks.hidden=true;
+  if(coverLinks)coverLinks.insertAdjacentElement("afterend",artLinks);
+  var cache={};try{cache=JSON.parse(localStorage.getItem("shelf.gameInfo.v1")||"{}")||{};}catch(_){}
+  var inflight=new Map(),attempted=new Set(),activeKey=null,expanded=false,timer=0;
+  var regionNames={eu:"Europa",eur:"Europa",pal:"PAL",us:"Estados Unidos",usa:"Estados Unidos",jp:"Japão",jpn:"Japão",br:"Brasil",wor:"Mundial",fr:"França",de:"Alemanha",es:"Espanha",it:"Itália",uk:"Reino Unido",asi:"Ásia",au:"Austrália",pt:"Portugal",ss:"ScreenScraper"};
+  function current(){return typeof selected!=="undefined"&&selected!=null&&view[selected]?view[selected]:null;}
+  function regionFor(g){var key=ovrKey(g),manual=(typeof FACE_OVR!=="undefined"&&FACE_OVR[key]||{}).n64meta||{},scan=(typeof N64_SHAPES!=="undefined"&&N64_SHAPES[key])||{},cat=(typeof SS_CATALOG!=="undefined"&&SS_CATALOG[key])||[];return String(manual.region||scan.region||(cat[0]&&cat[0].region)||"").toLowerCase();}
+  function clean(v){return Array.isArray(v)?v.filter(Boolean).join(" · "):String(v??"").trim();}
+  function addRow(label,value){if(!clean(value))return;var dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=label;dd.textContent=clean(value);rows.append(dt,dd);}
+  function dateDisplay(d){if(!d)return "";var parts=d.date.split("-");if(parts.length!==3)return d.date;var date=new Date(d.date+"T12:00:00Z");return Number.isNaN(+date)?d.date:date.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});}
+  function addLink(container,label,url){var a=document.createElement("a");a.textContent=label;a.href=url;a.target="_blank";a.rel="noopener noreferrer";container.appendChild(a);}
+  function urls(g){return {igdb:"https://www.igdb.com/search?type=1&q="+encodeURIComponent(g.t),tgdb:"https://thegamesdb.net/search.php?name="+encodeURIComponent(g.t),price:"https://www.pricecharting.com/search-products?type=prices&q="+encodeURIComponent(g.t+" "+g.p)};}
+  function setLinks(g){var u=urls(g);links.replaceChildren();addLink(links,"IGDB — consultar",u.igdb);addLink(links,"TheGamesDB — consultar",u.tgdb);price.href=u.price;
+    artLinks.replaceChildren();var label=document.createElement("small");label.textContent="Outras fontes de capas:";artLinks.appendChild(label);addLink(artLinks,"IGDB",u.igdb);addLink(artLinks,"TheGamesDB",u.tgdb);artLinks.hidden=false;
+  }
+  function cached(key){return cache[key]&&Date.now()-cache[key].at<30*86400000?cache[key].data:null;}
+  function storeInfo(key,data){cache[key]={at:Date.now(),data:data};var keys=Object.keys(cache).sort((a,b)=>cache[b].at-cache[a].at);keys.slice(120).forEach(k=>delete cache[k]);try{localStorage.setItem("shelf.gameInfo.v1",JSON.stringify(cache));}catch(_){}}
+  function renderInfo(){
+    var g=current();if(!g){card.hidden=true;artLinks.hidden=true;return;}
+    var key=ovrKey(g),local=(window.__ENRICH__||{})[key]||{},info=cached(key)||{},data=info.details||{},region=regionFor(g);
+    if(activeKey!==key){activeKey=key;expanded=false;status.textContent="";setLinks(g);}
+    card.hidden=false;
+    var existing=input.value.trim(),localDesc=String(local.d||"").trim();
+    var manual=existing&&existing!==localDesc?existing:"";
+    var description=manual||info.description||existing||localDesc;
+    summary.textContent=description?(expanded||description.length<=310?description:description.slice(0,310).replace(/\s+\S*$/,"")+"…"):"Descrição ainda não disponível.";
+    more.hidden=!description||description.length<=310;more.textContent=expanded?"Ler menos":"Ler mais";more.setAttribute("aria-expanded",String(expanded));
+    rows.replaceChildren();
+    var dates=Array.isArray(data.dates)?data.dates:[],chosen=dates.find(d=>d.region===region&&region)||dates.find(d=>d.region==="wor")||dates.find(d=>d.region==="us")||dates[0];
+    addRow("Lançamento",chosen?dateDisplay(chosen)+(chosen.region&&regionNames[chosen.region]&&chosen.region!=="wor"?" · "+regionNames[chosen.region]:""):g.y);
+    addRow("Gênero",g.g||data.genres);
+    addRow("Plataforma",g.p);
+    addRow("Desenvolvedora",data.developer||g.dev);
+    addRow("Publicadora",data.publisher||g.pub);
+    addRow("Jogadores",data.players);
+    addRow("Série",local.s);
+    addRow("Região da arte",regionNames[region]||"");
+    addRow("Idioma registrado",local.lang);
+    if(local.done)addRow("Progresso","Zerado");
+    rating.hidden=typeof data.rating!=="number";if(!rating.hidden)rating.textContent=data.rating+"/100 · ScreenScraper";
+    if(local.r)addRow("Sua nota",local.r+"/10");
+    sources.textContent="Dados: catálogo CLZ"+(info.details?" · ScreenScraper":"")+(localDesc?" · descrições da coleção":"")+(info.translated&&!manual?" · tradução automática":"")+".";
+    if(!inflight.has(key)&&!attempted.has(key)&&!cached(key))status.textContent="Dados do catálogo. A consulta online complementa a ficha.";
+    refresh.disabled=inflight.has(key);
+  }
+  function systemFor(g){
+    var id=typeof liveSystem!=="undefined"&&liveSystem[g.key];if(id)return id;
+    var options=document.getElementById("ssPlatform");if(!options)return "";
+    var norm=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+    var wanted=norm(g.p);var opt=Array.from(options.options).find(o=>norm(o.textContent)===wanted);
+    return opt?opt.value:"";
+  }
+  async function queryInfo(force){
+    var g=current();if(!g)return;var key=ovrKey(g);
+    if(inflight.has(key)||(!force&&(cached(key)||attempted.has(key))))return;
+    var token=document.getElementById("ssAccess");
+    if(!token||!token.value.trim()){status.textContent="Informe o código de acesso ScreenScraper para completar a ficha online.";return;}
+    var system=systemFor(g);
+    if(!system){status.textContent="Plataforma ainda sem consulta automática. Consulte as bases externas.";return;}
+    attempted.add(key);status.textContent="Consultando ScreenScraper…";refresh.disabled=true;
+    var task=(async function(){
+      try{
+        var q=typeof normalizeScraperQuery==="function"?normalizeScraperQuery(g.t):g.t;
+        var response=await liveRequest("/game-info",{system:system,q:q,strict:"1"});
+        var data=await response.json();
+        if(!data.details){if(current()&&ovrKey(current())===key)status.textContent="A integração de metadados ainda está sendo publicada.";return;}
+        storeInfo(key,data);
+        if(current()&&ovrKey(current())===key){renderInfo();status.textContent="Ficha atualizada pelo ScreenScraper.";}
+      }catch(e){if(current()&&ovrKey(current())===key)status.textContent="Dados locais mantidos · "+(e.message||"consulta indisponível");}
+      finally{inflight.delete(key);if(current()&&ovrKey(current())===key)refresh.disabled=false;}
+    })();
+    inflight.set(key,task);
+  }
+  function schedule(){clearTimeout(timer);renderInfo();var g=current();if(!g)return;timer=setTimeout(function(){queryInfo(false);},450);}
+  var baseSelect=select;select=function(idx){var result=baseSelect.apply(this,arguments);schedule();return result;};
+  if(typeof hydrateServerGame==="function"){var baseHydrate=hydrateServerGame;hydrateServerGame=async function(g){try{return await baseHydrate.apply(this,arguments);}finally{if(current()&&ovrKey(current())===ovrKey(g))renderInfo();}};}
+  var oldReady=window.__enrichReady;window.__enrichReady=function(){if(typeof oldReady==="function")oldReady.apply(this,arguments);renderInfo();};
+  var update=document.getElementById("updateGameButton");if(update&&typeof update.onclick==="function"){var oldUpdate=update.onclick;update.onclick=async function(){try{return await oldUpdate.apply(this,arguments);}finally{renderInfo();}};}
+  var descSave=document.getElementById("saveDescriptionButton");if(descSave&&typeof descSave.onclick==="function"){var oldSave=descSave.onclick;descSave.onclick=async function(){try{return await oldSave.apply(this,arguments);}finally{renderInfo();}};}
+  more.addEventListener("click",function(){expanded=!expanded;renderInfo();});
+  refresh.addEventListener("click",function(){queryInfo(true);});
+  input.addEventListener("input",renderInfo);
+  schedule();
+})();
