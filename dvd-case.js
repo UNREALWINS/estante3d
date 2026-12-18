@@ -143,3 +143,32 @@ function dvdDetailWidth(spec, host) {
     return baseBuildCube.call(this, g, dvdDetailWidth(spec, host), host);
   };
 })();
+
+/* PS1 europeu: reutiliza a frente quadrada e a tira de dobradiça do
+   modelo japonês, sem trocar a região, as artes ou as medidas da caixa. */
+function ps1EuropeanJewel(g, spec) {
+  if(!g||g.key!=="ps1"||!spec||spec.jewel!==true||spec.h>150||/longbox/i.test(g.t||""))return false;
+  var key=ovrKey(g);
+  var manual=(typeof FACE_OVR!=="undefined"&&FACE_OVR[key]||{}).n64meta||{};
+  var scan=(typeof N64_SHAPES!=="undefined"&&N64_SHAPES[key])||{};
+  var cat=(typeof SS_CATALOG!=="undefined"&&SS_CATALOG[key])||[];
+  var title=g.t||"";
+  var explicit=/\((?:PAL|Europe|Europa|EU|EUR|UK|France|Germany|Spain|Italy|Portugal)\)/i.test(title);
+  var region=String(manual.region||scan.region||(cat[0]&&cat[0].region)||"").trim().toLowerCase();
+  // A edição indicada no título é usada quando não há escolha manual.
+  if(explicit&&!manual.region)return true;
+  return /^(eu|eur|europe|europa|pal|fr|de|es|it|uk|pt|nl|be|ch|at|ie|se|no|dk|fi|pl|gr|cz|hu|ru|au|nz)$/.test(region);
+}
+(function installEuropeanJewelFront(){
+  if(typeof alignJewelFront!=="function"||typeof isJpPs1!=="function")return;
+  var baseAlign=alignJewelFront;
+  alignJewelFront=function(front,g){
+    if(!front||!g||g.key!=="ps1"||!ps1EuropeanJewel(g,physicalCaseSpec(g)))return baseAlign.call(this,front,g);
+    // O modo japonês aqui é apenas uma escolha de renderização local.
+    // Não altera JP_OVR, a região da capa nem as preferências no servidor.
+    var baseJp=isJpPs1;
+    isJpPs1=function(game){return game===g||baseJp.call(this,game);};
+    try{return baseAlign.call(this,front,g);}
+    finally{isJpPs1=baseJp;}
+  };
+})();
