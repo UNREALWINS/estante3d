@@ -345,3 +345,21 @@
   });
   stage.addEventListener("pointercancel",function(){pending=null;});
 })();
+
+
+/* Fechar os detalhes pelo canto superior, na estante e no Coverflow. */
+(function(){
+  "use strict";
+  var detail=document.getElementById("detail"),original=document.getElementById("dClose");
+  var card=detail&&detail.querySelector(".card");
+  if(!card||!original||document.getElementById("detailCloseTop"))return;
+  var close=document.createElement("button");
+  close.type="button";close.id="detailCloseTop";
+  close.textContent="×";close.title="Fechar detalhes";
+  close.setAttribute("aria-label","Fechar detalhes do jogo");
+  close.addEventListener("click",function(e){e.stopPropagation();original.click();});
+  card.prepend(close);card.classList.add("has-top-close");
+  var style=document.createElement("style");
+  style.textContent="#detail .card.has-top-close{position:relative;padding-top:46px}#detailCloseTop{position:absolute;top:10px;right:10px;width:34px;height:34px;display:grid;place-items:center;padding:0;z-index:15;background:#ffffff0b;border:1px solid #ffffff26;border-radius:10px;color:var(--ink,#f3f5f9);font:400 26px/1 system-ui,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation}#detailCloseTop:hover{background:#ffffff20}#detailCloseTop:focus-visible{outline:2px solid var(--accent,#7ac9ff);outline-offset:2px}";
+  document.head.appendChild(style);
+})();
