@@ -84,9 +84,10 @@ jobs:
                   fields = {'t':'Título','p':'Plataforma','g':'Gênero','y':'Ano de Lançamento','pub':'Publicador','dev':'Desenvolvedor'}
                   if 'Ano' in rows.fieldnames and fields['y'] not in rows.fieldnames: fields['y']='Ano'
                   if not set(fields.values()).issubset(rows.fieldnames): raise ValueError('Cabecalho invalido')
-                  old = [{k:row[v] for k,v in fields.items()} for row in rows if row['Título'] and row['Plataforma']]
+                  optional = {'franchise':'Franquia','release':'Data de Lançamento','date_source':'Fonte da Data','date_region':'Região da Data'}
+                  old = [{**{k:row[v] for k,v in fields.items()},**{k:row.get(v,'') for k,v in optional.items()}} for row in rows if row['Título'] and row['Plataforma']]
               if not old: raise ValueError('Colecao vazia')
-          clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev')},'added_order':i} for i,g in enumerate(old)]
+          clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev','franchise','release','date_source','date_region')},'added_order':i} for i,g in enumerate(old)]
           # Data de adicao dos jogos novos = quando a estante os detecta pela 1a vez (persistido no cache).
           fs_path = pathlib.Path('.cover-cache/first_seen.json')
           try: first_seen = json.loads(fs_path.read_text(encoding='utf-8')) if fs_path.is_file() else {}
@@ -2046,14 +2047,18 @@ jobs:
           s=s.replace('spineSourceLabel(g), g.y', 'spineSourceLabel(g), missingArtworkLabel(g), g.y',1)
           s=s.replace('</head>','<style>@media(prefers-reduced-motion:no-preference){#camera{transition:top 140ms ease-out}}</style></head>',1)
           # Standard detail size; addition order is CSV insertion order, not an invented date.
-          s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option>',1)
+          s=s.replace('<option value="year">por ano</option>','<option value="added">por data de adição</option><option value="year">por data de lançamento</option><option value="franchise">por franquia (A–Z) e lançamento</option>',1)
           assert s.count('if(sort==="year")')==1
           s=s.replace('if(sort==="year")','if(sort==="added"){var _la=((window.__ENRICH__||{})[ovrKey(a)]||{}).aList,_lb=((window.__ENRICH__||{})[ovrKey(b)]||{}).aList;var _ea=(_la&&a.occ!=null&&a.occ<_la.length?_la[a.occ]:0)||a.first_seen||0,_eb=(_lb&&b.occ!=null&&b.occ<_lb.length?_lb[b.occ]:0)||b.first_seen||0;if(_ea&&_eb)return _ea-_eb;if(_ea)return -1;if(_eb)return 1;return (a.added_order||0)-(b.added_order||0);}\n    if(sort==="year")',1)
-          s=s.replace('return (a.y||"").localeCompare(b.y||"");','return (b.y||"").localeCompare(a.y||"");',1)
+          s=s.replace('return (a.y||"").localeCompare(b.y||"");','return compareRelease(b,a)||a.t.localeCompare(b.t,"pt-BR");',1)
+          s=s.replace('if(sort==="year")','if(sort==="franchise")return compareFranchise(a,b);\n    if(sort==="year")',1)
           assert s.count('centerX=totalW*0.05;')>=1
-          s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added")?(layout.length?layout[layout.length-1].x+layout[layout.length-1].D/2:0):(sort==="year")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
+          s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added")?(layout.length?layout[layout.length-1].x+layout[layout.length-1].D/2:0):(sort==="year"||sort==="franchise")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
           assert s.count('t:r.t, p:r.p,')==1
-          s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, t:r.t, p:r.p,',1)
+          s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, franchise:r.franchise||"", release:r.release||"", date_source:r.date_source||"", date_region:r.date_region||"", t:r.t, p:r.p,',1)
+          sorting_js='''function compareRelease(a,b){const key=g=>{let d=String(g.release||g.y||"");return /^\\d{4}(?:-\\d{2}(?:-\\d{2})?)?$/.test(d)?d+(d.length===4?"-99-99":d.length===7?"-99":""):"9999-99-99";};return key(a).localeCompare(key(b));}function compareFranchise(a,b){const name=g=>String(g.franchise||g.t||"").replace(/^The\\s+/i,"");const cmp=(x,y)=>x.localeCompare(y,"pt-BR",{sensitivity:"base",numeric:true});return cmp(name(a),name(b))||compareRelease(a,b)||cmp(a.t,b.t)||cmp(a.p,b.p)||(a.added_order||0)-(b.added_order||0);}'''
+          assert s.count('const ALL = (window.__GAMES__||[]).map')==1
+          s=s.replace('const ALL = (window.__GAMES__||[]).map',sorting_js+'\nconst ALL = (window.__GAMES__||[]).map',1)
           # Display original art without crop on cardboard box faces.
           s=s.replace('backgroundSize:g.key==="ngaes"&&face===spine?"100% 100%":"contain"','backgroundSize:["ngaes"].includes(g.key)?"100% 100%":"contain"',1)
           # Keep the existing filter and action nodes so their handlers and state survive.
