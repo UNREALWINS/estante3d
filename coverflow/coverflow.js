@@ -75,7 +75,7 @@ function init(){
      const proximity=Math.min(a,1);
      const scale=designH/240*clamp(c.spec.h/190,.50,1.25)*(1-.22*proximity-.085*Math.max(0,a-1));
      const x=sign*(step*(Math.min(a,1)*1.12+Math.max(0,a-1)*.82));
-     const z=-Math.min(a,4)*68;
+     const z=-(Math.min(a,1)*215+Math.max(0,a-1)*58);
      const angle=-8+sign*46*proximity;
      c.el.style.transform=`translate3d(${x}px,0,${z}px) scale(${scale})`;
      c.el.style.zIndex=String(200-Math.round(a*25));
