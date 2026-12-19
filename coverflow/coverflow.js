@@ -10,6 +10,7 @@ function init(){
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
+ document.title="Coverflow · UNREALGAMES";
  document.body.classList.add("coverflow-mode");
  const $=id=>document.getElementById(id), track=$("cfTrack"), stageEl=$("cfStage"), detail=$("detail"), range=$("cfRange");
  const search=$("cfSearch"), platform=$("cfPlatform"), genre=$("cfGenre"), sort=$("cfSort");
@@ -20,7 +21,7 @@ function init(){
  for(const g of ALL){platforms.set(g.key,g.p);genreParts(g).forEach(x=>genres.add(x));}
  for(const [k,p] of [...platforms].sort((a,b)=>a[1].localeCompare(b[1],"pt-BR")))platform.add(new Option(p,k));
  for(const g of [...genres].sort((a,b)=>a.localeCompare(b,"pt-BR")))genre.add(new Option(g,g));
- let items=[],position=0,active=-1,animation=0,dragState=null,refreshTimer=0,refreshPending=false,lastWheel=0,liveCards=new Map();
+ let initial=true,items=[],position=0,active=-1,animation=0,dragState=null,refreshTimer=0,refreshPending=false,lastWheel=0,liveCards=new Map();
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const focused=()=>items.length?items[clamp(Math.round(position),0,items.length-1)]:null;
  const isOpen=()=>detail.classList.contains("open");
@@ -66,7 +67,7 @@ function init(){
    position=clamp(position,0,Math.max(0,items.length-1));syncCards();
    const width=stageEl.clientWidth||innerWidth, height=stageEl.clientHeight||420;
    const narrow=width<650;
-   const designH=Math.max(112,Math.min(narrow?height*.75:height*.82, width*(narrow?.57:.34),narrow?340:530));
+   const designH=Math.max(112,Math.min(narrow?height*.75:height*.82, width*(narrow?.73:.34),narrow?340:530));
    const step=Math.min(width*(narrow?.26:.175),designH*.66);
    let best=Math.round(position);
    for(const [i,c] of liveCards){
@@ -102,7 +103,9 @@ function init(){
    items=ALL.filter(g=>(!platform.value||platform.value===g.key)&&(!genre.value||genreParts(g).includes(genre.value))&&(!q||normalize([g.t,g.p,g.g,g.pub,g.dev].join(" ")).includes(q)));
    const byTitle=(a,b)=>a.t.localeCompare(b.t,"pt-BR",{sensitivity:"base"});
    items.sort((a,b)=>sort.value==="platform"?a.p.localeCompare(b.p,"pt-BR")||byTitle(a,b):sort.value==="year"?String(b.y||"").localeCompare(String(a.y||""))||byTitle(a,b):sort.value==="added"?(b.added_order||0)-(a.added_order||0):byTitle(a,b));
-   position=Math.max(0,items.indexOf(old));active=-1;range.max=String(Math.max(0,items.length-1));
+   let prior=items.indexOf(old);
+   if(initial){let saved="";try{saved=localStorage.getItem("coverflow.focus")||"";}catch(_){}prior=items.findIndex(g=>ovrKey(g)===saved);if(prior<0)prior=items.findIndex(g=>g.t==="Samurai Western");if(prior<0)prior=Math.min(3,items.length-1);initial=false;}
+   position=Math.max(0,prior);active=-1;range.max=String(Math.max(0,items.length-1));
    rebuildCards();updateMeta();
  }
  function cancel(){if(animation)cancelAnimationFrame(animation);animation=0;}
@@ -151,9 +154,10 @@ function init(){
  range.addEventListener("input",()=>{cancel();position=Number(range.value);draw();});
  $("cfPrev").onclick=()=>animateTo(Math.round(position)-1);$("cfNext").onclick=()=>animateTo(Math.round(position)+1);$("cfDetails").onclick=openDetails;
  search.addEventListener("input",filter);platform.addEventListener("change",filter);genre.addEventListener("change",filter);sort.addEventListener("change",filter);
+ window.addEventListener("pagehide",()=>{const g=focused();if(g)try{localStorage.setItem("coverflow.focus",ovrKey(g));}catch(_){}});
  new ResizeObserver(()=>draw()).observe(stageEl);
  new MutationObserver(()=>{if(!isOpen()){refreshPending=false;rebuildCards();}}).observe(detail,{attributes:true,attributeFilter:["class"]});
  filter();
 }
-if(document.readyState==="complete")init();else window.addEventListener("load",init,{once:true});
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
