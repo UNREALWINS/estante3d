@@ -1824,7 +1824,7 @@ jobs:
             };
             container.append(preview,image,apply,status);
           }
-          function normalizeScraperQuery(value){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g," ").replace(/\s+/g," ").trim();}
+          function normalizeScraperQuery(value){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u2010-\u2015\u2212]/g,"-").replace(/[^a-zA-Z0-9-]+/g," ").replace(/(^|\s)-+|-+(?=\s|$)/g,"$1").replace(/\s+/g," ").trim();}
           ssLiveButton.addEventListener("click",async()=>{
             if(selected==null)return;
             const key=ovrKey(view[selected]),query=normalizeScraperQuery(coverQuery.value),system=ssPlatform.value;
