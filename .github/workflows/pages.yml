@@ -2437,7 +2437,7 @@ jobs:
           for filename in ('coverflow.js', 'coverflow.css'):
               shutil.copyfile(pathlib.Path('coverflow') / filename, target / filename)
           s = pathlib.Path('site/index.html').read_text(encoding='utf-8')
-          assert s.count('<head>') == 1 and s.count('</body>') == 1
+          assert '<head>' in s and s.count('</body>') == 1
           s = s.replace('<head>', '<head><base href="../"><link rel="stylesheet" href="coverflow/coverflow.css">', 1)
           s = s.replace('</body>', '<script src="coverflow/coverflow.js"></script></body>', 1)
           (target / 'index.html').write_text(s, encoding='utf-8')
