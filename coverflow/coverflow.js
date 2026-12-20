@@ -80,7 +80,8 @@ function init(){
      c.el.style.transform=`translate3d(${x}px,0,${z}px) scale(${scale})`;
      c.el.style.zIndex=String(200-Math.round(a*25));
      c.el.style.opacity=String(a>3.8?Math.max(.15,1-(a-3.8)*.6):1);
-     if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${angle}deg)`;
+     // Corrige somente a largura local da caixa no carrossel; altura e profundidade permanecem iguais.
+     if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${angle}deg) scaleX(.875)`;
      c.el.classList.toggle("cf-current",i===best);
      c.el.tabIndex=i===best?0:-1;
      c.el.setAttribute("aria-current",i===best?"true":"false");
