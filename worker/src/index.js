@@ -1,4 +1,4 @@
-import {launchboxRequest} from "./launchbox.js";
+import {launchboxRequest,trailerRequest} from "./launchbox.js";
 // Private upstream credentials are Worker secrets, never returned to the browser.
 const ORIGIN="https://unrealwins.github.io";
 let systemCache=null;
@@ -86,6 +86,10 @@ export default {async fetch(req,env){
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
   if(!limit.success)return reply({error:"Limite temporário de consultas"},429);
+  if(u.pathname==="/trailer"){
+    if(req.method!=="GET")return reply({error:"Método inválido"},405);
+    const result=await trailerRequest(u,env);return reply(result.data,result.status);
+  }
   if(u.pathname==="/launchbox-search"||u.pathname==="/launchbox-media"){
     if(req.method!=="GET")return reply({error:"Método inválido"},405);
     const result=await launchboxRequest(u);return reply(result.data,result.status);
