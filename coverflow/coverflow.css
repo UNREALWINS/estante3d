@@ -53,3 +53,24 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
   #cfTitle{align-self:end;min-height:0;max-height:100%;overflow-y:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
   #cfMeta{max-height:4.5em;overflow-y:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
 }
+
+/* Menu compacto: painel sobreposto, como na Estante 3D, sem alterar a área das capas. */
+#cfApp .cf-header{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(120px,250px) 44px;gap:12px;z-index:5}
+#cfApp .cf-search{grid-column:auto;grid-row:auto;width:100%;max-width:none}
+#cfMenu{position:relative;justify-self:end}
+#cfMenu summary{display:grid;place-items:center;list-style:none;width:44px;height:44px;background:#16181e;color:#edf1f8;border:1px solid #65728675;border-radius:10px;font-size:20px;cursor:pointer;user-select:none}
+#cfMenu summary::-webkit-details-marker{display:none}
+#cfMenu summary:focus-visible{outline:2px solid #73bcff;outline-offset:2px}
+#cfMenu .cf-filters{position:absolute;top:calc(100% + 6px);right:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;width:min(280px,calc(100vw - 24px));max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);overflow:auto;padding:10px;background:#16181e;border:1px solid #65728675;border-radius:12px;box-shadow:0 12px 32px #0007}
+#cfMenu:not([open]) .cf-filters{display:none}
+#cfMenu .cf-filters select,#cfMenu .cf-shelf-link,#cfMenu #cfSort{grid-column:auto;grid-row:auto;width:100%;max-width:none;min-width:0;height:40px;text-align:left}
+#cfMenu .cf-shelf-link{justify-content:flex-start;padding:0 10px}
+#cfMenu .cf-shelf-link span{display:inline}
+#cfMenu .cf-remember{display:flex;align-items:center;gap:8px;font-size:13px;color:#edf1f8;padding:4px 2px;cursor:pointer}
+#cfMenu .cf-remember input{width:16px;height:16px;flex:none;accent-color:#3e9cff}
+@media(max-width:700px){
+  #cfApp .cf-header{grid-template-columns:minmax(0,1fr) 44px;gap:8px}
+  #cfApp .cf-brand{grid-column:1;grid-row:1;width:auto;min-width:0}
+  #cfApp .cf-search{grid-column:1/3;grid-row:2;min-width:0}
+  #cfMenu{grid-column:2;grid-row:1}
+}
