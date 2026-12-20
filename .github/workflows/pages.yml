@@ -2215,7 +2215,9 @@ jobs:
           try{STRETCH_GAMES=new Set(JSON.parse(localStorage.getItem("shelf.stretch.games")||"[]"));}catch(_){}
           function gameStretch(g){return !!g&&STRETCH_GAMES.has(ovrKey(g));}
           function stretchLongboxFront(front,g){
-            if(!front||!gameStretch(g)||g.key!=="ps1"||physicalCaseSpec(g).h<=150)return;
+            if(!front||!gameStretch(g)||!["ps1","segacd"].includes(g.key)||physicalCaseSpec(g).h<=150)return;
+            // Sega CD longboxes use the whole rectangular panel. Preserve atlas/wrap slices.
+            if(g.key==="segacd"&&!front.querySelector(":scope > img"))return;
             front.classList.add("stretch-longbox-front");
             front.style.backgroundSize="100% 100%";
             const fill=()=>{
@@ -2226,6 +2228,9 @@ jobs:
           }
           function alignJewelFront(front,g){
             const spec=physicalCaseSpec(g);
+            // A tall Sega CD case may have a clear jewel-like shell, but its
+            // front insert is rectangular, not a square CD booklet.
+            if(g.key==="segacd"&&spec.h>150)return;
             const jewel=(spec.jewel===true||JEWEL_CASE_PLATFORMS.has(g.key))&&spec.jewel!==false&&!/longbox/i.test(g.t||"");
             if(!jewel||!front)return;
             const side=Math.min(parseFloat(front.style.width)||0,parseFloat(front.style.height)||0);
