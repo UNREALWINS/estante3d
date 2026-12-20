@@ -1,3 +1,4 @@
+import {launchboxRequest} from "./launchbox.js";
 // Private upstream credentials are Worker secrets, never returned to the browser.
 const ORIGIN="https://unrealwins.github.io";
 let systemCache=null;
@@ -85,6 +86,10 @@ export default {async fetch(req,env){
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
   const limit=await env.SEARCH_LIMITER.limit({key:"personal-search"});
   if(!limit.success)return reply({error:"Limite temporário de consultas"},429);
+  if(u.pathname==="/launchbox-search"||u.pathname==="/launchbox-media"){
+    if(req.method!=="GET")return reply({error:"Método inválido"},405);
+    const result=await launchboxRequest(u);return reply(result.data,result.status);
+  }
   const system=u.searchParams.get("system")||"";
   const auth={devid:env.SS_DEVID,devpassword:env.SS_DEVPASSWORD,ssid:env.SS_USER,sspassword:env.SS_PASSWORD,softname:"Estante3D",output:"json"};
   if(!auth.devid||!auth.devpassword||!auth.ssid||!auth.sspassword)return reply({error:"Serviço não configurado"},503);
