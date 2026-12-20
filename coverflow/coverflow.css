@@ -141,3 +141,23 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 .cf-video-label{font-size:12px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 @media(max-width:700px){#cfTrailerSuggestionsGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#cfTrailerModal{max-height:calc(100dvh - 20px);width:calc(100vw - 20px);max-width:calc(100vw - 20px)}#cfTrailerScreen{height:min(56.25vw,42dvh);min-height:200px}#cfTrailerSuggestions{gap:6px}.cf-video-choice{padding:5px}}
 @media(max-height:500px) and (min-width:701px){#cfTrailerScreen{height:48dvh;min-height:200px}}
+
+/* Feedback na cena, sem alterar altura ou posição das capas. */
+#cfVideoFeedback{position:absolute;z-index:5;bottom:clamp(10px,2vh,20px);left:50%;transform:translateX(-50%);width:min(300px,80%);text-align:center;color:#c6d3e0;font-size:11px;pointer-events:none;text-shadow:0 1px 4px #000}
+#cfVideoFeedback[hidden],#cfModalProgress[hidden]{display:none!important}
+.cf-video-progress{display:block;height:2px;margin-top:5px;border-radius:3px;background:#6a9fc42b;overflow:hidden;position:relative}
+#cfVideoFeedback:not(.busy) .cf-video-progress{visibility:hidden}
+.cf-video-progress:after{content:"";position:absolute;inset:0 auto 0 0;width:35%;border-radius:3px;background:#72bcf7;animation:cfVideoProgress 1.1s ease-in-out infinite}
+@keyframes cfVideoProgress{0%{transform:translateX(-100%)}100%{transform:translateX(390%)}}
+@media(prefers-reduced-motion:reduce){.cf-video-progress:after{animation:none;width:100%;opacity:.5}}
+.cf-suggestions-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+#cfVideoRefresh,#cfManualVideo button{border:1px solid #65728665;border-radius:7px;background:#243447;color:#e7f0fb;padding:5px 8px;font-size:11px;cursor:pointer}
+#cfTrailerSuggestionsGrid{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:640px;justify-self:center}
+.cf-video-choice{padding:4px;gap:3px}
+.cf-video-choice img{max-height:86px}
+.cf-video-label{font-size:11px}
+.cf-video-search-choice{font-size:11px;text-decoration:none;color:#9ec8ec;align-content:center;min-height:52px}
+#cfManualVideo{display:flex;gap:6px}
+#cfManualVideo input{flex:1;min-width:0;background:#1d2633;color:#fff;border:1px solid #65728665;border-radius:7px;padding:6px;font-size:13px}
+#cfSuggestionStatus{font-size:11px;color:#a0adc0}
+@media(max-width:700px){#cfTrailerSuggestionsGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.cf-video-choice img{max-height:56px}.cf-video-label{font-size:10px}#cfManualVideo input{font-size:16px}}

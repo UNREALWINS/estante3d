@@ -144,45 +144,71 @@ export function rankTrailerResults(rows,q,platform,year,mode){
   const preview=/\b(preview|demo)\b/.test(title),platformHit=hints.some(h=>h&&(" "+title+" ").includes(" "+h+" "));
   if(!trailer&&!gameplay&&!preview&&!(title.includes(target)&&platformHit))continue;
   const score=(mode==="background"?(gameplay&&silent?600:launch?500:gameplay?400:trailer?300:preview?200:100):(launch?650:trailer&&official?630:trailer?600:gameplay&&silent?500:gameplay?400:preview?200:100))+(title.includes(target)?20:0)+(platformHit?12:0)+(year&&tokens.includes(year)?5:0);
-  out.push({id,title:label,score,kind:trailer?"trailer":gameplay?"gameplay":preview?"preview":"video",source:"Brave Search"});
+  out.push({id,title:label,score,kind:trailer?"trailer":gameplay?"gameplay":preview?"preview":"video",source:it.source||"Brave Search"});
  }
  const seen=new Set();return out.sort((a,b)=>b.score-a.score).filter(v=>{if(seen.has(v.id))return false;seen.add(v.id);return true;});
 }
 async function braveVideoRows(query,env,web=false){
  const b=new URL("https://api.search.brave.com/res/v1/"+(web?"web":"videos")+"/search");
- b.searchParams.set("q",query+" site:youtube.com");b.searchParams.set("count","18");b.searchParams.set("safesearch","strict");b.searchParams.set("spellcheck","false");
- try{const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(4500)});if(r.ok){const j=await r.json();return web?j.web?.results||[]:j.results||j.videos?.results||[];}}catch(_){}
+ b.searchParams.set("q",query+" site:youtube.com");b.searchParams.set("count",web?"20":"18");b.searchParams.set("safesearch","strict");
+ try{const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return (web?j.web?.results||[]:j.results||j.videos?.results||[]).map(v=>({...v,source:"Brave Search"}));}}catch(_){}
  return [];
 }
-async function findVideo(q,platform,year,mode,env){
- const empty={id:"",kind:"",source:"",results:[]};
- const response=ranked=>{const results=ranked.slice(0,6).map(({score,...v})=>v);return {...results[0],results};};
- if(env.BRAVE_KEY){
-  let rows=await braveVideoRows(q+" "+platform,env);
-  let ranked=rankTrailerResults(rows,q,platform,year,mode);
-  if(mode==="background"?(!ranked.length||ranked[0].score<300):(ranked.length<5||!ranked.some(v=>v.kind==="trailer"))){
-   const more=await Promise.all([braveVideoRows(q+" "+(mode==="trailer"?"trailer":"gameplay"),env),braveVideoRows(q+" "+platform+" gameplay",env,true)]);
-   rows=rows.concat(...more);ranked=rankTrailerResults(rows,q,platform,year,mode);
-  }
-  if(ranked.length)return response(ranked);
- }
+async function youtubeRows(q,env){
+ if(!env.YOUTUBE_API_KEY)return [];
+ const u=new URL("https://www.googleapis.com/youtube/v3/search");
+ for(const [k,v] of Object.entries({part:"snippet",type:"video",videoEmbeddable:"true",videoSyndicated:"true",maxResults:"20",q,key:env.YOUTUBE_API_KEY}))u.searchParams.set(k,v);
+ try{const r=await fetch(u,{signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return (j.items||[]).map(v=>({url:"https://www.youtube.com/watch?v="+v.id?.videoId,title:v.snippet?.title,source:"YouTube"}));}}catch(_){}
+ return [];
+}
+async function launchboxVideo(q,platform){
  try{
   const searchKey="search:"+q.toLowerCase()+"|"+platform.toLowerCase();
   let games=cached(searchKey);
-  if(!games)games=put(searchKey,parseLaunchboxSearch(await htmlPage("/games/results?id="+encodeURIComponent(q),5000),q,platform));
+  if(!games)games=put(searchKey,parseLaunchboxSearch(await htmlPage("/games/results?id="+encodeURIComponent(q),3500),q,platform));
   const exact=games.find(g=>g.match&&norm(g.title)===norm(q));
-  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id,5000));if(id)return response([{id,title:q+" — vídeo cadastrado",kind:"video",source:"LaunchBox"}]);}
+  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id,3500));if(id)return {id,title:q+" — vídeo cadastrado",kind:"video",source:"LaunchBox"};}
  }catch(_){}
- return empty;
+ return null;
+}
+async function findVideo(q,platform,year,mode,env){
+ const empty={id:"",kind:"",source:"",results:[]};
+ const response=ranked=>{const results=ranked.slice(0,8).map(({score,...v})=>v);return {...results[0],results};};
+ // Independent providers run concurrently; do not wait for LaunchBox if the search succeeds.
+ const term=q+" "+platform, extra=mode==="trailer"?"trailer":"gameplay";
+ const fallback=launchboxVideo(q,platform);
+ const jobs=[youtubeRows(term+" "+extra,env)];
+ if(env.BRAVE_KEY)jobs.push(braveVideoRows(term+" "+extra,env),braveVideoRows(term+" gameplay",env,true),braveVideoRows(term+" trailer",env,true));
+ const rows=(await Promise.all(jobs)).flat(),ranked=rankTrailerResults(rows,q,platform,year,mode);
+ if(ranked.length)return response(ranked);
+ const other=await fallback;return other?response([other]):empty;
+}
+function videoStore(env){return env.SHELF_STORE.get(env.SHELF_STORE.idFromName("video-cache"));}
+function trailerKey(u){return [norm(u.searchParams.get("q")),norm(u.searchParams.get("platform")),String(u.searchParams.get("year")||"").slice(0,4)].join("|");}
+async function storedVideo(env,key,value){
+ const u=new URL("https://shelf.internal/video-cache");u.searchParams.set("key",key);
+ try{const r=await videoStore(env).fetch(new Request(u,{method:value===undefined?"GET":"PUT",body:value===undefined?undefined:JSON.stringify(value)}));if(r.ok)return await r.json();}catch(_){}
+ return null;
+}
+export async function trailerChoice(u,req,env){
+ const key=trailerKey(u);if(key.length>250||!norm(u.searchParams.get("q")))return {status:400,data:{error:"Jogo inválido"}};
+ let body;try{body=await req.json();}catch(_){return {status:400,data:{error:"Dados inválidos"}};}
+ if(!ytID.test(body?.id||""))return {status:400,data:{error:"Vídeo inválido"}};
+ const choice={id:body.id,kind:["trailer","gameplay","preview"].includes(body.kind)?body.kind:"video",source:"Escolha manual",title:plain(body.title).slice(0,180)};
+ const r=await storedVideo(env,"choice|"+key,{at:Date.now(),data:choice});return r?.saved?{status:200,data:{saved:true}}:{status:503,data:{error:"Não foi possível salvar no servidor"}};
 }
 export async function trailerRequest(u,env){
  const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4),mode=u.searchParams.get("mode")==="trailer"?"trailer":"background";
  if(q.length<2||q.length>140)return {status:400,data:{error:"Título inválido"}};
- const key="v2|"+norm(q)+"|"+norm(platform)+"|"+year+"|"+mode,found=trailerCache.get(key);
- if(found&&Date.now()-found.at<(found.data.id?86400000:300000))return {status:200,data:found.data};
+ const gameKey=trailerKey(u),key="v3|"+gameKey+"|"+mode,refresh=u.searchParams.get("refresh")==="1";
+ const [saved,choice]=await Promise.all([storedVideo(env,key),storedVideo(env,"choice|"+gameKey)]);
+ const preferred=choice?.data;
+ const wrap=data=>({status:200,data:{...data,preferred:preferred||null}});
+ const found=trailerCache.get(key)||saved;
+ if(!refresh&&found&&Date.now()-found.at<(found.data.results?.length>=5?2592000000:found.data.id?86400000:300000))return wrap(found.data);
  if(!pendingTrailers.has(key)){
-  const p=findVideo(q,platform,year,mode,env).then(data=>{if(trailerCache.size>=200)trailerCache.delete(trailerCache.keys().next().value);trailerCache.set(key,{at:Date.now(),data});return data;}).finally(()=>pendingTrailers.delete(key));
+  const p=findVideo(q,platform,year,mode,env).then(async data=>{if(!data.id&&found?.data?.id)data=found.data;const record={at:Date.now(),data};if(trailerCache.size>=200)trailerCache.delete(trailerCache.keys().next().value);trailerCache.set(key,record);if(data.id)await storedVideo(env,key,record);return data;}).finally(()=>pendingTrailers.delete(key));
   pendingTrailers.set(key,p);
  }
- const data=await pendingTrailers.get(key);return {status:200,data};
+ return wrap(await pendingTrailers.get(key));
 }
