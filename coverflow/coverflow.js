@@ -141,7 +141,12 @@ function init(){
    for(const [k,v] of Object.entries(options))u.searchParams.set(k,String(v));
    frame.src=u.href;return frame;
  }
+ function pinnedVideo(g){
+   if(g&&normalize(g.t)==="ninja combat"&&(g.key==="ngcd"||normalize(g.p)==="neo geo cd"))return {id:"2xsNufdGIWU",kind:"gameplay",source:"Escolha manual"};
+   return null;
+ }
  async function videoLookup(g,mode,signal){
+   const pinned=pinnedVideo(g);if(pinned)return pinned;
    const k=ovrKey(g)+"|"+mode,known=trailerMemo.get(k);
    if(known&&Date.now()-known.at<(known.data.id?86400000:60000))return known.data;
    const auth=token();if(!auth)throw Error("Informe o código de acesso.");
@@ -162,7 +167,7 @@ function init(){
  async function startTrailer(g,k,seq,deadline){
    const valid=()=>seq===trailerSeq&&trailerKey===k&&!document.hidden&&!trailerModal.open&&!isOpen()&&focused()===g;
    if(!valid())return;
-   if(!token()){videoAccess.hidden=false;trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
+   if(!token()&&!pinnedVideo(g)){videoAccess.hidden=false;trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
    videoAccess.hidden=true;trailerStatus("Buscando vídeo…");
    try{
      const ctrl=new AbortController();trailerAbort=ctrl;
@@ -195,21 +200,21 @@ function init(){
    const g=focused();if(!canTrailer()||!g){if(trailerKey)stopTrailer();return;}
    const k=ovrKey(g);if(trailerKey===k)return;
    stopTrailer();trailerKey=k;const seq=trailerSeq,deadline=performance.now()+2500;
-   trailerStatus("");videoAccess.hidden=!!token();if(!token()){trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
+   trailerStatus("");videoAccess.hidden=!!token()||!!pinnedVideo(g);if(!token()&&!pinnedVideo(g)){trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
    // Warm the player on selection; debounce the network lookup to avoid rapid-swipe requests.
    api().catch(()=>{});trailerTimer=setTimeout(()=>{trailerTimer=0;startTrailer(g,k,seq,deadline);},450);
  }
  function clearModal(){modalSeq++;if(modalAbort){modalAbort.abort();modalAbort=null;}trailerScreen.replaceChildren();modalGame=null;syncTrailer();}
  async function loadModal(g){
    const seq=++modalSeq;if(modalAbort)modalAbort.abort();const ctrl=new AbortController();modalAbort=ctrl;
-   trailerScreen.replaceChildren();modalAuth.hidden=!!token();modalMsg.textContent=token()?"Buscando trailer…":"Informe o código de acesso ou pesquise no YouTube.";
-   if(!token())return;
+   trailerScreen.replaceChildren();const accessible=!!token()||!!pinnedVideo(g);modalAuth.hidden=accessible;modalMsg.textContent=accessible?"Buscando trailer…":"Informe o código de acesso ou pesquise no YouTube.";
+   if(!accessible)return;
    try{
      const data=await videoLookup(g,"trailer",ctrl.signal);
      if(seq!==modalSeq||!trailerModal.open)return;
      if(!validID(data.id)){modalMsg.textContent="Não encontramos um trailer incorporável. Pesquise no YouTube.";return;}
      modalLink.href="https://www.youtube.com/watch?v="+data.id;modalLink.textContent="Abrir no YouTube ↗";
-     modalMsg.textContent=data.kind==="video"?"Vídeo cadastrado no LaunchBox; pode não ser um trailer.":"Se não iniciar, toque em reproduzir.";
+     modalMsg.textContent=data.source==="Escolha manual"?"Gameplay selecionado manualmente; reprodução desde o início.":data.kind==="video"?"Vídeo cadastrado no LaunchBox; pode não ser um trailer.":"Se não iniciar, toque em reproduzir.";
      trailerScreen.appendChild(frameFor(data.id,false));
    }catch(e){if(seq===modalSeq&&trailerModal.open){modalMsg.textContent=e.message||"Busca indisponível.";if(/acesso/i.test(e.message||""))modalAuth.hidden=false;}}
  }
