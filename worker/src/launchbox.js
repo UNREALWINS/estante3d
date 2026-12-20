@@ -61,9 +61,9 @@ export function parseLaunchboxMedia(html){
  results.sort((a,b)=>Number(a.reconstructed)-Number(b.reconstructed)||(b.w*b.h-a.w*a.h));
  return {title:name,platform,results:results.slice(0,150)};
 }
-async function htmlPage(path){
+async function htmlPage(path,timeout=15000){
  const original=new URL(path,BASE);let u=original;
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
  try{
   for(let i=0;i<3;i++){
    const r=await fetch(u.href,{redirect:"manual",signal:ctl.signal,headers:{"User-Agent":"UNREALGAMES Estante3D (personal cover lookup)","Accept":"text/html"}});
@@ -127,31 +127,51 @@ export function parseLaunchboxTrailer(html){
  }
  return "";
 }
-const trailerCache=new Map();
-export async function trailerRequest(u,env){
- const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4);
- if(q.length<2||q.length>140)return {status:400,data:{error:"Título inválido"}};
- const key=norm(q)+"|"+norm(platform)+"|"+year,found=trailerCache.get(key);
- if(found&&Date.now()-found.at<3600000)return {status:200,data:found.data};
- let data={id:""},candidate="";
- // Use the same Brave key as artwork search, if the plan allows video search.
- if(env.BRAVE_KEY)try{
+
+const trailerCache=new Map(),pendingTrailers=new Map();
+const videoTerms={background:'("gameplay no commentary" OR "gameplay sem comentários" OR "launch trailer" OR "gameplay no comment" OR "trailer")',trailer:'("launch trailer" OR "official trailer" OR "trailer")'};
+export function rankTrailerResults(rows,q,platform,year,mode){
+ const words=norm(q).split(" ").filter(Boolean),target=words.join(" "),plat=norm(platform),out=[];
+ for(const it of rows||[]){
+  const id=youtubeID(it.url),title=norm(it.title),tokens=title.split(" ");
+  if(!id||!title||!words.every(word=>tokens.includes(word))||/\b(reaction|review|fan made|concept trailer|podcast|commentary reaction)\b/.test(title))continue;
+  const trailer=/\btrailer\b/.test(title),launch=/\blaunch trailer\b/.test(title),official=/\bofficial\b/.test(title);
+  const gameplay=/\bgameplay\b/.test(title),silent=/\b(no commentary|no comment|without commentary|sem comentarios|sem comentario|no comments)\b/.test(title);
+  if(mode==="trailer"&&!trailer||mode==="background"&&!trailer&&!(gameplay&&silent))continue;
+  const score=(mode==="background"?(gameplay&&silent?70:launch?60:official?50:40):(launch?65:official?60:45))+(title.includes(target)?10:0)+(plat&&title.includes(plat)?6:0)+(year&&tokens.includes(year)?5:0);
+  out.push({id,score,kind:gameplay&&silent&&!trailer?"gameplay":"trailer"});
+ }
+ return out.sort((a,b)=>b.score-a.score);
+}
+async function findVideo(q,platform,year,mode,env){
+ const empty={id:"",kind:"",source:""};
+ if(env.BRAVE_KEY){
   const b=new URL("https://api.search.brave.com/res/v1/videos/search");
-  b.searchParams.set("q",q+" "+platform+" "+year+" game trailer site:youtube.com");b.searchParams.set("count","8");b.searchParams.set("safesearch","strict");
-  const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(8000)});
-  if(r.ok){const j=await r.json(),words=norm(q).split(" ").filter(x=>x.length>1);
-   for(const it of (j.results||j.videos?.results||[])){
-    const id=youtubeID(it.url),title=norm(it.title);
-    if(id&&title.includes("trailer")&&words.every(w=>title.split(" ").includes(w))&&!/reaction|review|fan made|concept trailer/.test(title)){candidate=id;break;}
-   }
-  }
- }catch(_){}
- if(candidate)data={id:candidate,source:"Brave Video Search"};
- else try{
-  const games=parseLaunchboxSearch(await htmlPage("/games/results?id="+encodeURIComponent(q)),q,platform);
+  b.searchParams.set("q",q+" "+platform+" "+year+" "+videoTerms[mode]+" site:youtube.com");b.searchParams.set("count","12");b.searchParams.set("safesearch","strict");
+  try{
+   const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(4500)});
+   if(r.ok){const j=await r.json();const best=rankTrailerResults(j.results||j.videos?.results||[],q,platform,year,mode)[0];if(best)return {id:best.id,kind:best.kind,source:"Brave Video Search"};}
+  }catch(_){}
+ }
+ // LaunchBox has a curated video URL, but does not consistently label it a trailer.
+ // Use as an explicitly labeled fallback, not as a confirmed official trailer.
+ try{
+  const searchKey="search:"+q.toLowerCase()+"|"+platform.toLowerCase();
+  let games=cached(searchKey);
+  if(!games)games=put(searchKey,parseLaunchboxSearch(await htmlPage("/games/results?id="+encodeURIComponent(q),5000),q,platform));
   const exact=games.find(g=>g.match&&norm(g.title)===norm(q));
-  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id));if(id)data={id,source:"LaunchBox"};}
+  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id,5000));if(id)return {id,kind:"video",source:"LaunchBox"};}
  }catch(_){}
- if(trailerCache.size>=100)trailerCache.delete(trailerCache.keys().next().value);
- trailerCache.set(key,{at:Date.now(),data});return {status:200,data};
+ return empty;
+}
+export async function trailerRequest(u,env){
+ const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4),mode=u.searchParams.get("mode")==="trailer"?"trailer":"background";
+ if(q.length<2||q.length>140)return {status:400,data:{error:"Título inválido"}};
+ const key=norm(q)+"|"+norm(platform)+"|"+year+"|"+mode,found=trailerCache.get(key);
+ if(found&&Date.now()-found.at<(found.data.id?86400000:300000))return {status:200,data:found.data};
+ if(!pendingTrailers.has(key)){
+  const p=findVideo(q,platform,year,mode,env).then(data=>{if(trailerCache.size>=200)trailerCache.delete(trailerCache.keys().next().value);trailerCache.set(key,{at:Date.now(),data});return data;}).finally(()=>pendingTrailers.delete(key));
+  pendingTrailers.set(key,p);
+ }
+ const data=await pendingTrailers.get(key);return {status:200,data};
 }
