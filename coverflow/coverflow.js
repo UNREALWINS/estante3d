@@ -10,6 +10,13 @@ function init(){
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
+ // Reutiliza a data de publicação da Estante 3D (horário de Brasília).
+ const updated=document.getElementById("shelfUpdated");
+ if(updated){
+   updated.textContent=updated.textContent.replace(/^Estante 3D · Atualizada em/,"Coverflow · Atualizado em");
+   Object.assign(updated.style,{position:"static",color:"#96a4b5",fontSize:"10px",textAlign:"center"});
+   app.querySelector(".cf-info").appendChild(updated);
+ }
  document.title="Coverflow · UNREALGAMES";
  document.body.classList.add("coverflow-mode");
  const $=id=>document.getElementById(id), track=$("cfTrack"), stageEl=$("cfStage"), detail=$("detail"), range=$("cfRange");
