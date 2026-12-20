@@ -2,7 +2,7 @@
   if(window.__gateInit)return;window.__gateInit=1;
   var WORKER="https://estante3d-search.maikeandre.workers.dev";
   var USER="maikeandre";
-  var ENABLED=true;                       // trocar para false desliga o gate no site todo
+  var ENABLED=false;                      // entrada direta nos dois modos; autenticação da API permanece separada
   var OKFLAG="shelf.gate.ok",OFF="shelf.gate.off";
 
   // Desativar/ativar fácil pela URL: ?gate=off  |  ?gate=on  |  ?gate=reset
