@@ -6,7 +6,7 @@ function init(){
  if(document.getElementById("cfApp"))return;
  if(typeof ALL==="undefined"||typeof buildCube!=="function"||typeof physicalCaseSpec!=="function"){return;}
  const app=document.createElement("main"); app.id="cfApp";
- app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><label class="cf-spin-toggle"><span>Girar capa central em 3D</span><input type="checkbox" role="switch" id="cfSpin" aria-label="Girar capa central em 3D"><span class="cf-switch-track" aria-hidden="true"></span></label><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
+ app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><label class="cf-spin-toggle"><span>Girar capa central em 3D</span><input type="checkbox" role="switch" id="cfSpin" aria-label="Girar capa central em 3D"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Vídeo de fundo (teste)</span><input type="checkbox" role="switch" id="cfVideo" aria-label="Vídeo de fundo"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Som do vídeo</span><input type="checkbox" role="switch" id="cfVideoSound" aria-label="Som do vídeo"><span class="cf-switch-track" aria-hidden="true"></span></label><div id="cfVideoAccess" hidden><input type="password" id="cfVideoToken" autocomplete="off" placeholder="Código de acesso" aria-label="Código de acesso à busca"><button type="button" id="cfVideoConnect">Conectar</button></div><small id="cfVideoStatus" hidden></small><a id="cfVideoLink" class="cf-shelf-link" target="_blank" rel="noopener noreferrer" hidden>Abrir trailer no YouTube</a><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
@@ -91,6 +91,90 @@ function init(){
  if(reduced.addEventListener)reduced.addEventListener("change",ensureSpin);
  const gate=document.getElementById("gamerGate");
  if(gate)new MutationObserver(()=>{if(spinVisible())ensureSpin();else resetSpin();}).observe(gate,{attributes:true,attributeFilter:["class"]});
+
+ // Experimental trailer preview: one player only, after 2.5 seconds at rest.
+ const videoToggle=$("cfVideo"),videoSound=$("cfVideoSound"),videoStatus=$("cfVideoStatus"),videoLink=$("cfVideoLink"),videoAccess=$("cfVideoAccess"),videoToken=$("cfVideoToken");
+ try{videoToggle.checked=localStorage.getItem("coverflow.video")==="1";videoSound.checked=localStorage.getItem("coverflow.videoSound")==="1";}catch(_){}
+ const trailerLayer=document.createElement("div");trailerLayer.id="cfTrailerLayer";trailerLayer.setAttribute("aria-hidden","true");
+ app.prepend(trailerLayer);
+ let trailerTimer=0,trailerSeq=0,trailerKey="",trailerPlayer=null,trailerAPI=null,trailerAbort=null,trailerLoadTimer=0;
+ const trailerMemo=new Map();
+ const trailerStatus=msg=>{videoStatus.textContent=msg;videoStatus.hidden=!msg;};
+ function stopTrailer(){
+   clearTimeout(trailerTimer);trailerTimer=0;clearTimeout(trailerLoadTimer);trailerLoadTimer=0;trailerSeq++;trailerKey="";
+   if(trailerAbort){trailerAbort.abort();trailerAbort=null;}
+   trailerLayer.classList.remove("playing");
+   if(trailerPlayer){try{trailerPlayer.destroy();}catch(_){}trailerPlayer=null;}
+   trailerLayer.replaceChildren();videoLink.hidden=true;
+ }
+ function token(){return typeof ssAccess!=="undefined"?ssAccess.value.trim():"";}
+ function api(){
+   if(window.YT&&typeof YT.Player==="function")return Promise.resolve(YT);
+   if(trailerAPI)return trailerAPI;
+   trailerAPI=new Promise((resolve,reject)=>{
+     const old=window.onYouTubeIframeAPIReady;
+     const timeout=setTimeout(()=>{trailerAPI=null;reject(Error("Player indisponível."));},12000);
+     window.onYouTubeIframeAPIReady=()=>{clearTimeout(timeout);try{if(typeof old==="function")old();}catch(_){}resolve(window.YT);};
+     if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){
+       const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";s.onerror=()=>{clearTimeout(timeout);s.remove();trailerAPI=null;reject(Error("Player indisponível."));};document.head.append(s);
+     }
+   });
+   return trailerAPI;
+ }
+ function setVideoSound(){
+   if(trailerPlayer)try{if(videoSound.checked)trailerPlayer.unMute();else trailerPlayer.mute();}catch(_){}
+ }
+ function canTrailer(){return videoToggle.checked&&!document.hidden&&!isOpen()&&!document.querySelector("#gamerGate.on")&&!animation&&!dragState&&!drawFrame&&Math.abs(position-Math.round(position))<.001;}
+ async function startTrailer(g,k,seq){
+   const valid=()=>seq===trailerSeq&&trailerKey===k&&canTrailer()&&focused()===g;
+   if(!valid())return;
+   const auth=token();if(!auth){videoAccess.hidden=false;trailerStatus("Informe o código de acesso para buscar trailers.");return;}
+   videoAccess.hidden=true;trailerStatus("Buscando trailer…");
+   try{
+     let data=trailerMemo.get(k);
+     if(!data){
+       const ctrl=new AbortController();trailerAbort=ctrl;
+       const u=new URL("https://estante3d-search.maikeandre.workers.dev/trailer");
+       u.searchParams.set("q",g.t);u.searchParams.set("platform",g.p);u.searchParams.set("year",String(g.y||""));
+       const res=await fetch(u,{headers:{Authorization:"Bearer "+auth},signal:ctrl.signal,cache:"no-store"});
+       if(!res.ok)throw Error(res.status===401?"Código de acesso inválido.":"Busca de trailer indisponível.");
+       data=await res.json();
+       if(!valid())return;
+       if(trailerMemo.size>=60)trailerMemo.delete(trailerMemo.keys().next().value);
+       trailerMemo.set(k,data);
+     }
+     if(!valid())return;
+     const id=data.id;if(!/^[A-Za-z0-9_-]{11}$/.test(id||"")){trailerStatus("Nenhum trailer encontrado.");return;}
+     videoLink.href="https://www.youtube.com/watch?v="+id;videoLink.hidden=false;
+     const yt=await api();if(!valid())return;
+     const host=document.createElement("div");host.className="cf-trailer-player";trailerLayer.appendChild(host);
+     trailerLoadTimer=setTimeout(()=>{if(valid()){trailerStatus("Trailer não iniciou; abra o link no YouTube.");trailerLayer.classList.remove("playing");if(trailerPlayer){try{trailerPlayer.destroy();}catch(_){}trailerPlayer=null;}trailerLayer.replaceChildren();}},16000);
+     let retriedAutoplay=false;
+     trailerPlayer=new yt.Player(host,{videoId:id,host:"https://www.youtube-nocookie.com",playerVars:{autoplay:0,playsinline:1,controls:1,rel:0,loop:1,playlist:id,origin:location.origin},events:{
+       onReady:e=>{if(!valid()){try{e.target.destroy();}catch(_){}return;}e.target.mute();e.target.playVideo();if(videoSound.checked)e.target.unMute();},
+       onStateChange:e=>{if(!valid())return;if(e.data===1){clearTimeout(trailerLoadTimer);trailerLayer.classList.add("playing");trailerStatus("Trailer · "+(data.source||"YouTube"));}else if(e.data===0){try{e.target.playVideo();}catch(_){}}},
+       onError:()=>{if(valid()){clearTimeout(trailerLoadTimer);trailerLayer.classList.remove("playing");trailerStatus("Este vídeo não permite reprodução incorporada.");}},
+       onAutoplayBlocked:()=>{if(valid()){trailerStatus("Reprodução automática bloqueada pelo navegador.");if(!retriedAutoplay){retriedAutoplay=true;try{trailerPlayer.mute();trailerPlayer.playVideo();}catch(_){}}}}
+     }});
+   }catch(e){if(valid()){trailerStatus(e.message||"Trailer indisponível.");if(/acesso/i.test(e.message||""))videoAccess.hidden=false;}}
+ }
+ function syncTrailer(){
+   const g=focused();
+   if(!canTrailer()||!g){if(trailerKey)stopTrailer();return;}
+   const k=ovrKey(g);
+   if(trailerKey===k)return;
+   stopTrailer();trailerKey=k;const seq=trailerSeq;
+   trailerStatus("");videoAccess.hidden=!!token();
+   if(!token()){trailerStatus("Informe o código de acesso para buscar trailers.");return;}
+   trailerTimer=setTimeout(()=>{trailerTimer=0;startTrailer(g,k,seq);},2500);
+ }
+ videoToggle.addEventListener("change",()=>{try{localStorage.setItem("coverflow.video",videoToggle.checked?"1":"0");}catch(_){}stopTrailer();trailerStatus("");videoAccess.hidden=true;syncTrailer();});
+ videoSound.addEventListener("change",()=>{try{localStorage.setItem("coverflow.videoSound",videoSound.checked?"1":"0");}catch(_){}setVideoSound();});
+ $("cfVideoConnect").addEventListener("click",()=>{if(typeof ssAccess!=="undefined"){ssAccess.value=videoToken.value.trim();ssAccess.dispatchEvent(new Event("input"));}videoToken.value="";stopTrailer();syncTrailer();});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)stopTrailer();else syncTrailer();});
+ window.addEventListener("pagehide",stopTrailer);window.addEventListener("pageshow",syncTrailer);
+ if(gate)new MutationObserver(syncTrailer).observe(gate,{attributes:true,attributeFilter:["class"]});
+ new MutationObserver(syncTrailer).observe(detail,{attributes:true,attributeFilter:["class"]});
  // Os modelos do carrossel usam CSS 3D; o visualizador 360° mantém o
  // comportamento original e, quando disponível, o WebGL do PS2.
  const origSpin=startDetailSpin,origMount=mountPS2Case;
@@ -174,7 +258,7 @@ function init(){
    }
    if(best!==active){if(active>=0)window.__uiSounds?.play("navigate");active=best;updateMeta();}
    if(range.value!==String(best))range.value=String(best);
-   ensureSpin();
+   ensureSpin();syncTrailer();
  }
  function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
  function updateMeta(){
@@ -187,7 +271,7 @@ function init(){
    $("cfEmpty").hidden=!!g;range.disabled=items.length<2;
  }
  function filter(){
-   cancel();const old=focused();
+   stopTrailer();cancel();const old=focused();
    const q=normalize(search.value);
    items=ALL.filter(g=>(!platform.value||platform.value===g.key)&&(!genre.value||genreParts(g).includes(genre.value))&&(!q||normalize([g.t,g.p,g.g,g.pub,g.dev].join(" ")).includes(q)));
    const byTitle=(a,b)=>a.t.localeCompare(b.t,"pt-BR",{sensitivity:"base"});
@@ -207,6 +291,7 @@ function init(){
    if(refreshPending){refreshPending=false;rebuildCards();}
  }
  function animateTo(index){
+   stopTrailer();
    const target=clamp(Math.round(index),0,Math.max(0,items.length-1));
    if(reduced.matches||Math.abs(position-target)>12){cancel();position=target;draw();settle();return;}
    // Continuous critically damped motion: rapid inputs retarget the same
@@ -227,13 +312,13 @@ function init(){
    animation=requestAnimationFrame(tick);
  }
  function coast(v){
-   cancel();if(reduced.matches||Math.abs(v)<.0015){animateTo(position);return;}
+   stopTrailer();cancel();if(reduced.matches||Math.abs(v)<.0015){animateTo(position);return;}
    let last=performance.now(),began=last;v=clamp(v,-.022,.022);
    function tick(now){const dt=Math.min(35,now-last);last=now;position+=v*dt;v*=Math.exp(-dt/235);position=clamp(position,0,Math.max(0,items.length-1));draw();if(Math.abs(v)>.0012&&now-began<850&&position>0&&position<items.length-1)animation=requestAnimationFrame(tick);else{animation=0;animateTo(position);}}
    animation=requestAnimationFrame(tick);
  }
  function openDetails(){
-   closeMenu();const g=focused();if(!g||isOpen())return;cancel();resetSpin();
+   stopTrailer();closeMenu();const g=focused();if(!g||isOpen())return;cancel();resetSpin();
    // O seletor original trabalha em view. Usa o catálogo completo, sem
    // persistir os filtros do Coverflow nas preferências da estante.
    if(selected!=null)deselect();
@@ -243,7 +328,7 @@ function init(){
  }
  stageEl.addEventListener("pointerdown",e=>{
    if(menu.open){closeMenu();return;}
-   if(!e.isPrimary||e.button!==0||!items.length||isOpen())return;cancel();
+   if(!e.isPrimary||e.button!==0||!items.length||isOpen())return;stopTrailer();cancel();
    dragState={id:e.pointerId,x:e.clientX,last:e.clientX,lastTime:performance.now(),distance:0,v:0,sensitivity:mobile.matches?Math.max(75,stageEl.clientWidth*.15):Math.max(80,geometry().step*.78),pressed:e.target.closest(".cf-slot")};
    stageEl.setPointerCapture(e.pointerId);stageEl.classList.add("cf-drag");
  });
@@ -262,7 +347,7 @@ function init(){
  stageEl.addEventListener("pointerup",e=>release(e,false));stageEl.addEventListener("pointercancel",e=>release(e,true));stageEl.addEventListener("lostpointercapture",e=>release(e,true));
  stageEl.addEventListener("wheel",e=>{if(isOpen()||!items.length)return;e.preventDefault();const now=performance.now();if(now-lastWheel<85)return;lastWheel=now;const v=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(v)animateTo(navigationBase()+Math.sign(v));},{passive:false});
  document.addEventListener("keydown",e=>{if(menu.open||isOpen()||document.querySelector("#gamerGate.on")||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();animateTo(navigationBase()+(e.key==="ArrowRight"?1:-1));}if(e.key==="Enter"&&e.target.closest("#cfStage")){e.preventDefault();openDetails();}});
- range.addEventListener("input",()=>{cancel();position=Number(range.value);queueDraw();});
+ range.addEventListener("input",()=>{stopTrailer();cancel();position=Number(range.value);queueDraw();});
  $("cfPrev").onclick=()=>animateTo(navigationBase()-1);$("cfNext").onclick=()=>animateTo(navigationBase()+1);$("cfDetails").onclick=openDetails;
  search.addEventListener("input",filter);platform.addEventListener("change",filter);genre.addEventListener("change",filter);sort.addEventListener("change",filter);
  window.addEventListener("pagehide",()=>{resetSpin();const g=focused();if(g)try{localStorage.setItem("coverflow.focus",ovrKey(g));}catch(_){}});

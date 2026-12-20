@@ -88,3 +88,15 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 #cfMenu .cf-spin-toggle input:checked+.cf-switch-track::after{transform:translateX(16px)}
 #cfMenu .cf-spin-toggle input:focus-visible+.cf-switch-track{outline:2px solid #73bcff;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#cfMenu .cf-switch-track,#cfMenu .cf-switch-track::after{transition:none}}
+
+/* Trailer experimental: o fundo original permanece como fallback. */
+#cfTrailerLayer{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .6s ease;background:#0d1119}
+#cfTrailerLayer.playing{opacity:1}
+#cfTrailerLayer iframe,#cfTrailerLayer .cf-trailer-player{position:absolute!important;top:50%!important;left:50%!important;width:max(100vw,177.778vh)!important;height:max(100vh,56.25vw)!important;max-width:none!important;max-height:none!important;transform:translate(-50%,-50%)!important;border:0!important}
+#cfTrailerLayer::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,#1016229e 0%,#10151fc7 60%,#090c12e5 100%);pointer-events:none}
+#cfStage{z-index:1}
+#cfVideoAccess{display:flex;gap:5px;min-width:0}
+#cfVideoAccess input{min-width:0;flex:1;background:#1d2633;border:1px solid #65728675;border-radius:6px;padding:7px;color:#f3f5f9}
+#cfVideoConnect{background:#1d2633;border:1px solid #65728675;border-radius:6px;color:#f3f5f9;padding:4px 8px;cursor:pointer}
+#cfVideoStatus{color:#a0adc0;overflow-wrap:anywhere;font-size:11px}
+@media(prefers-reduced-motion:reduce){#cfTrailerLayer{transition:none}}
