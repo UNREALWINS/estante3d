@@ -27,7 +27,11 @@ export class ShelfStore{
    if(req.method!=="PUT")return reply({error:"Método inválido"},405);
    let data;try{data=await req.json();}catch(_){return reply({error:"Dados inválidos"},400);}
    if(!data||JSON.stringify(data).length>12000)return reply({error:"Dados inválidos"},400);
-   await this.ctx.storage.put(key,data);return reply({saved:true});
+   if(u.searchParams.get("ifAbsent")==="1"){
+    const record=await this.ctx.storage.transaction(async txn=>{const existing=await txn.get(key);if(existing)return existing;await txn.put(key,data);return data;});
+    return reply({saved:true,record});
+   }
+   await this.ctx.storage.put(key,data);return reply({saved:true,record:data});
   }
   if(u.pathname==="/state-all"){
    // Leitura de todas as artes/ajustes salvos de uma vez (sem descrições, para reduzir o tamanho).
@@ -91,9 +95,9 @@ export default {async fetch(req,env){
   if(u.pathname==="/state"){
    const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const id=env.SHELF_STORE.idFromName("collection");const target=new URL("https://shelf.internal/state");target.searchParams.set("key",key);return env.SHELF_STORE.get(id).fetch(new Request(target,{method:req.method,body:req.method==="PUT"?req.body:undefined,headers:{"Content-Type":"application/json"}}));
   }
-  if(u.pathname==="/trailer-choice"){
+  if(u.pathname==="/trailer-choice"||u.pathname==="/trailer-default"){
    if(req.method!=="PUT")return reply({error:"Método inválido"},405);
-   const result=await trailerChoice(u,req,env);return reply(result.data,result.status);
+   const result=await trailerChoice(u,req,env,u.pathname==="/trailer-default");return reply(result.data,result.status);
   }
   stage="limite de consultas";
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
