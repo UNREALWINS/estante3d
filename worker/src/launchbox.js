@@ -129,45 +129,56 @@ export function parseLaunchboxTrailer(html){
 }
 
 const trailerCache=new Map(),pendingTrailers=new Map();
-const videoTerms={background:'("gameplay no commentary" OR "gameplay sem comentários" OR "launch trailer" OR "gameplay no comment" OR "trailer")',trailer:'("launch trailer" OR "official trailer" OR "trailer")'};
 export function rankTrailerResults(rows,q,platform,year,mode){
  const words=norm(q).split(" ").filter(Boolean),target=words.join(" "),plat=norm(platform),out=[];
+ const hints=[plat,...(aliases[plat]||[]).map(norm)];
+ if(plat.startsWith("neo geo"))hints.push("neo geo");
+ const ps=/^(?:sony )?playstation(?: (\d))?$/.exec(plat);if(ps)hints.push("ps"+(ps[1]||"1"));
  for(const it of rows||[]){
-  const id=youtubeID(it.url),title=norm(it.title),tokens=title.split(" ");
-  if(!id||!title||!words.every(word=>tokens.includes(word))||/\b(reaction|review|fan made|concept trailer|podcast|commentary reaction)\b/.test(title))continue;
+  const id=youtubeID(it.url),label=plain(it.title).slice(0,180),title=norm(label),tokens=title.split(" ");
+  if(!id||!title||!words.every(word=>tokens.includes(word))||/\b(reaction|review|fan made|concept trailer|podcast|commentary reaction|shorts)\b/.test(title)||/\/shorts\//.test(it.url))continue;
+  const after=title.includes(target)?title.slice(title.indexOf(target)+target.length).trim():"";
+  if(/^(?:[2-9]|ii|iii|iv|v|vi|vii|viii|ix|x)\b/.test(after))continue;
   const trailer=/\btrailer\b/.test(title),launch=/\blaunch trailer\b/.test(title),official=/\bofficial\b/.test(title);
-  const gameplay=/\bgameplay\b/.test(title),silent=/\b(no commentary|no comment|without commentary|sem comentarios|sem comentario|no comments)\b/.test(title);
-  if(mode==="trailer"&&!trailer||mode==="background"&&!trailer&&!(gameplay&&silent))continue;
-  const score=(mode==="background"?(gameplay&&silent?70:launch?60:official?50:40):(launch?65:official?60:45))+(title.includes(target)?10:0)+(plat&&title.includes(plat)?6:0)+(year&&tokens.includes(year)?5:0);
-  out.push({id,score,kind:gameplay&&silent&&!trailer?"gameplay":"trailer"});
+  const gameplay=/\b(gameplay|longplay|walkthrough|playthrough|full game|no commentary|sem comentarios)\b/.test(title),silent=/\b(no commentary|no comment|without commentary|sem comentarios|sem comentario|no comments|longplay)\b/.test(title);
+  const preview=/\b(preview|demo)\b/.test(title),platformHit=hints.some(h=>h&&(" "+title+" ").includes(" "+h+" "));
+  if(!trailer&&!gameplay&&!preview&&!(title.includes(target)&&platformHit))continue;
+  const score=(mode==="background"?(gameplay&&silent?600:launch?500:gameplay?400:trailer?300:preview?200:100):(launch?650:trailer&&official?630:trailer?600:gameplay&&silent?500:gameplay?400:preview?200:100))+(title.includes(target)?20:0)+(platformHit?12:0)+(year&&tokens.includes(year)?5:0);
+  out.push({id,title:label,score,kind:trailer?"trailer":gameplay?"gameplay":preview?"preview":"video",source:"Brave Search"});
  }
- return out.sort((a,b)=>b.score-a.score);
+ const seen=new Set();return out.sort((a,b)=>b.score-a.score).filter(v=>{if(seen.has(v.id))return false;seen.add(v.id);return true;});
+}
+async function braveVideoRows(query,env,web=false){
+ const b=new URL("https://api.search.brave.com/res/v1/"+(web?"web":"videos")+"/search");
+ b.searchParams.set("q",query+" site:youtube.com");b.searchParams.set("count","18");b.searchParams.set("safesearch","strict");b.searchParams.set("spellcheck","false");
+ try{const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(4500)});if(r.ok){const j=await r.json();return web?j.web?.results||[]:j.results||j.videos?.results||[];}}catch(_){}
+ return [];
 }
 async function findVideo(q,platform,year,mode,env){
- const empty={id:"",kind:"",source:""};
+ const empty={id:"",kind:"",source:"",results:[]};
+ const response=ranked=>{const results=ranked.slice(0,6).map(({score,...v})=>v);return {...results[0],results};};
  if(env.BRAVE_KEY){
-  const b=new URL("https://api.search.brave.com/res/v1/videos/search");
-  b.searchParams.set("q",q+" "+platform+" "+year+" "+videoTerms[mode]+" site:youtube.com");b.searchParams.set("count","12");b.searchParams.set("safesearch","strict");
-  try{
-   const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(4500)});
-   if(r.ok){const j=await r.json();const best=rankTrailerResults(j.results||j.videos?.results||[],q,platform,year,mode)[0];if(best)return {id:best.id,kind:best.kind,source:"Brave Video Search"};}
-  }catch(_){}
+  let rows=await braveVideoRows(q+" "+platform,env);
+  let ranked=rankTrailerResults(rows,q,platform,year,mode);
+  if(mode==="background"?(!ranked.length||ranked[0].score<300):(ranked.length<5||!ranked.some(v=>v.kind==="trailer"))){
+   const more=await Promise.all([braveVideoRows(q+" "+(mode==="trailer"?"trailer":"gameplay"),env),braveVideoRows(q+" "+platform+" gameplay",env,true)]);
+   rows=rows.concat(...more);ranked=rankTrailerResults(rows,q,platform,year,mode);
+  }
+  if(ranked.length)return response(ranked);
  }
- // LaunchBox has a curated video URL, but does not consistently label it a trailer.
- // Use as an explicitly labeled fallback, not as a confirmed official trailer.
  try{
   const searchKey="search:"+q.toLowerCase()+"|"+platform.toLowerCase();
   let games=cached(searchKey);
   if(!games)games=put(searchKey,parseLaunchboxSearch(await htmlPage("/games/results?id="+encodeURIComponent(q),5000),q,platform));
   const exact=games.find(g=>g.match&&norm(g.title)===norm(q));
-  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id,5000));if(id)return {id,kind:"video",source:"LaunchBox"};}
+  if(exact){const id=parseLaunchboxTrailer(await htmlPage("/games/details/"+exact.id,5000));if(id)return response([{id,title:q+" — vídeo cadastrado",kind:"video",source:"LaunchBox"}]);}
  }catch(_){}
  return empty;
 }
 export async function trailerRequest(u,env){
  const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4),mode=u.searchParams.get("mode")==="trailer"?"trailer":"background";
  if(q.length<2||q.length>140)return {status:400,data:{error:"Título inválido"}};
- const key=norm(q)+"|"+norm(platform)+"|"+year+"|"+mode,found=trailerCache.get(key);
+ const key="v2|"+norm(q)+"|"+norm(platform)+"|"+year+"|"+mode,found=trailerCache.get(key);
  if(found&&Date.now()-found.at<(found.data.id?86400000:300000))return {status:200,data:found.data};
  if(!pendingTrailers.has(key)){
   const p=findVideo(q,platform,year,mode,env).then(data=>{if(trailerCache.size>=200)trailerCache.delete(trailerCache.keys().next().value);trailerCache.set(key,{at:Date.now(),data});return data;}).finally(()=>pendingTrailers.delete(key));
