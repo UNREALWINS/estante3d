@@ -6,7 +6,7 @@ function init(){
  if(document.getElementById("cfApp"))return;
  if(typeof ALL==="undefined"||typeof buildCube!=="function"||typeof physicalCaseSpec!=="function"){return;}
  const app=document.createElement("main"); app.id="cfApp";
- app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><div class="cf-filters"><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></header>
+ app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
@@ -21,6 +21,10 @@ function init(){
  document.body.classList.add("coverflow-mode");
  const $=id=>document.getElementById(id), track=$("cfTrack"), stageEl=$("cfStage"), detail=$("detail"), range=$("cfRange");
  const search=$("cfSearch"), platform=$("cfPlatform"), genre=$("cfGenre"), sort=$("cfSort");
+ const menu=$("cfMenu"),remember=$("cfRemember");
+ const closeMenu=()=>{menu.open=false;};
+ document.addEventListener("click",e=>{if(menu.open&&!menu.contains(e.target))closeMenu();});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu.open){closeMenu();menu.querySelector("summary").focus();}});
  const mobile=matchMedia("(pointer:coarse)"), reduced=matchMedia("(prefers-reduced-motion: reduce)");
  const normalize=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
  const genreParts=g=>String(g.g||"").split(/[;,/]/).map(x=>x.trim()).filter(Boolean);
@@ -28,6 +32,23 @@ function init(){
  for(const g of ALL){platforms.set(g.key,g.p);genreParts(g).forEach(x=>genres.add(x));}
  for(const [k,p] of [...platforms].sort((a,b)=>a[1].localeCompare(b[1],"pt-BR")))platform.add(new Option(p,k));
  for(const g of [...genres].sort((a,b)=>a.localeCompare(b,"pt-BR")))genre.add(new Option(g,g));
+ // Preferências independentes da Estante 3D.
+ const rememberKey="coverflow.remember", viewKey="coverflow.view";
+ function saveView(){
+   if(!remember.checked)return;
+   try{localStorage.setItem(viewKey,JSON.stringify({platform:platform.value,genre:genre.value,sort:sort.value}));}catch(_){}
+ }
+ try{
+   remember.checked=localStorage.getItem(rememberKey)==="1";
+   if(remember.checked){
+     const saved=JSON.parse(localStorage.getItem(viewKey)||"null");
+     if(saved)for(const [select,key] of [[platform,"platform"],[genre,"genre"],[sort,"sort"]]){
+       if([...select.options].some(o=>o.value===saved[key]))select.value=saved[key];
+     }
+   }
+ }catch(_){}
+ remember.addEventListener("change",()=>{try{localStorage.setItem(rememberKey,remember.checked?"1":"0");}catch(_){}saveView();});
+ for(const select of [platform,genre,sort])select.addEventListener("change",saveView);
  let initial=true,items=[],position=0,active=-1,animation=0,dragState=null,refreshTimer=0,refreshPending=false,lastWheel=0,liveCards=new Map(),drawFrame=0,tweenTarget=null,tweenVelocity=0;
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const focused=()=>items.length?items[clamp(Math.round(position),0,items.length-1)]:null;
@@ -167,7 +188,7 @@ function init(){
    animation=requestAnimationFrame(tick);
  }
  function openDetails(){
-   const g=focused();if(!g||isOpen())return;cancel();
+   closeMenu();const g=focused();if(!g||isOpen())return;cancel();
    // O seletor original trabalha em view. Usa o catálogo completo, sem
    // persistir os filtros do Coverflow nas preferências da estante.
    if(selected!=null)deselect();
@@ -176,6 +197,7 @@ function init(){
    select(i);if(typeof window.__shelfOpenDetail==="function")window.__shelfOpenDetail();
  }
  stageEl.addEventListener("pointerdown",e=>{
+   if(menu.open){closeMenu();return;}
    if(!e.isPrimary||e.button!==0||!items.length||isOpen())return;cancel();
    dragState={id:e.pointerId,x:e.clientX,last:e.clientX,lastTime:performance.now(),distance:0,v:0,sensitivity:mobile.matches?Math.max(75,stageEl.clientWidth*.15):Math.max(80,geometry().step*.78),pressed:e.target.closest(".cf-slot")};
    stageEl.setPointerCapture(e.pointerId);stageEl.classList.add("cf-drag");
@@ -194,7 +216,7 @@ function init(){
  }
  stageEl.addEventListener("pointerup",e=>release(e,false));stageEl.addEventListener("pointercancel",e=>release(e,true));stageEl.addEventListener("lostpointercapture",e=>release(e,true));
  stageEl.addEventListener("wheel",e=>{if(isOpen()||!items.length)return;e.preventDefault();const now=performance.now();if(now-lastWheel<85)return;lastWheel=now;const v=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(v)animateTo(navigationBase()+Math.sign(v));},{passive:false});
- document.addEventListener("keydown",e=>{if(isOpen()||document.querySelector("#gamerGate.on")||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();animateTo(navigationBase()+(e.key==="ArrowRight"?1:-1));}if(e.key==="Enter"&&e.target.closest("#cfStage")){e.preventDefault();openDetails();}});
+ document.addEventListener("keydown",e=>{if(menu.open||isOpen()||document.querySelector("#gamerGate.on")||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();animateTo(navigationBase()+(e.key==="ArrowRight"?1:-1));}if(e.key==="Enter"&&e.target.closest("#cfStage")){e.preventDefault();openDetails();}});
  range.addEventListener("input",()=>{cancel();position=Number(range.value);queueDraw();});
  $("cfPrev").onclick=()=>animateTo(navigationBase()-1);$("cfNext").onclick=()=>animateTo(navigationBase()+1);$("cfDetails").onclick=openDetails;
  search.addEventListener("input",filter);platform.addEventListener("change",filter);genre.addEventListener("change",filter);sort.addEventListener("change",filter);
