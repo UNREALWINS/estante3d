@@ -6,7 +6,7 @@ function init(){
  if(document.getElementById("cfApp"))return;
  if(typeof ALL==="undefined"||typeof buildCube!=="function"||typeof physicalCaseSpec!=="function"){return;}
  const app=document.createElement("main"); app.id="cfApp";
- app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
+ app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><label class="cf-spin-toggle"><span>Girar capa central em 3D</span><input type="checkbox" role="switch" id="cfSpin" aria-label="Girar capa central em 3D"><span class="cf-switch-track" aria-hidden="true"></span></label><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
@@ -21,7 +21,8 @@ function init(){
  document.body.classList.add("coverflow-mode");
  const $=id=>document.getElementById(id), track=$("cfTrack"), stageEl=$("cfStage"), detail=$("detail"), range=$("cfRange");
  const search=$("cfSearch"), platform=$("cfPlatform"), genre=$("cfGenre"), sort=$("cfSort");
- const menu=$("cfMenu"),remember=$("cfRemember");
+ const menu=$("cfMenu"),remember=$("cfRemember"),spinToggle=$("cfSpin");
+ try{spinToggle.checked=localStorage.getItem("coverflow.spin")==="1";}catch(_){}
  // Share the existing sound preference/button between both modes.
  if(typeof soundButton!=="undefined"){soundButton.classList.add("cf-shelf-link");menu.querySelector(".cf-filters").appendChild(soundButton);}
  const closeMenu=()=>{menu.open=false;};
@@ -55,6 +56,41 @@ function init(){
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const focused=()=>items.length?items[clamp(Math.round(position),0,items.length-1)]:null;
  const isOpen=()=>detail.classList.contains("open");
+ // Rotação independente: atualiza somente a capa central em repouso.
+ // O giro retorna gradualmente ao ângulo lateral durante a navegação.
+ let spinFrame=0,spinTime=0;
+ const spinVisible=()=>!document.hidden&&!isOpen()&&!document.querySelector("#gamerGate.on");
+ const spinTarget=()=>spinToggle.checked&&!reduced.matches&&!animation&&!dragState&&!drawFrame&&Math.abs(position-Math.round(position))<.001?liveCards.get(Math.round(position)):null;
+ function paintCardAngle(c){
+   if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${c.baseAngle+(c.spinOffset||0)}deg)`;
+ }
+ function resetSpin(){
+   if(spinFrame)cancelAnimationFrame(spinFrame);
+   spinFrame=0;
+   for(const c of liveCards.values())if(c.spinOffset){c.spinOffset=0;paintCardAngle(c);}
+ }
+ function ensureSpin(){
+   if(spinFrame||!spinVisible())return;
+   if(!spinTarget()&&![...liveCards.values()].some(c=>c.spinOffset))return;
+   spinTime=performance.now();spinFrame=requestAnimationFrame(spinTick);
+ }
+ function spinTick(now){
+   spinFrame=0;if(!spinVisible()){resetSpin();return;}
+   const dt=clamp(now-spinTime,0,50),target=spinTarget();
+   for(const c of liveCards.values()){
+     const old=c.spinOffset||0;
+     if(c===target)c.spinOffset=(old+.036*dt+180)%360-180;
+     else if(old)c.spinOffset=reduced.matches||Math.abs(old*Math.exp(-dt/95))<.1?0:old*Math.exp(-dt/95);
+     if(c.spinOffset!==old)paintCardAngle(c);
+   }
+   ensureSpin();
+ }
+ spinToggle.addEventListener("change",()=>{try{localStorage.setItem("coverflow.spin",spinToggle.checked?"1":"0");}catch(_){}ensureSpin();});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)resetSpin();else ensureSpin();});
+ window.addEventListener("pageshow",ensureSpin);
+ if(reduced.addEventListener)reduced.addEventListener("change",ensureSpin);
+ const gate=document.getElementById("gamerGate");
+ if(gate)new MutationObserver(()=>{if(spinVisible())ensureSpin();else resetSpin();}).observe(gate,{attributes:true,attributeFilter:["class"]});
  // Os modelos do carrossel usam CSS 3D; o visualizador 360° mantém o
  // comportamento original e, quando disponível, o WebGL do PS2.
  const origSpin=startDetailSpin,origMount=mountPS2Case;
@@ -71,7 +107,10 @@ function init(){
    if(force){refreshPending=true;clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if(!isOpen()&&!dragState&&!animation){refreshPending=false;rebuildCards();}},180);}
  };
  function makeCard(i){
-   const g=items[i], spec=physicalCaseSpec(g);
+   const g=items[i], shelfSpec=physicalCaseSpec(g);
+   // A ficha de detalhes é a referência única de proporção: as correções
+   // específicas de cada formato são aplicadas uma única vez, antes do build.
+   const spec=typeof dvdDetailWidth==="function"?dvdDetailWidth(shelfSpec,$("dCover"),g):shelfSpec;
    const el=document.createElement("div");el.className="cf-slot";el.dataset.cfIndex=String(i);
    el.setAttribute("role","button");el.tabIndex=-1;el.setAttribute("aria-label",g.t+" · "+g.p);
    const host=document.createElement("div");host.className="cf-model";
@@ -80,10 +119,10 @@ function init(){
    catch(err){console.warn("Coverflow: modelo indisponível",g.t,err);host.textContent=g.t;}
    finally{drawing=false;}
    const cube=host.querySelector(".cube");
-   if(cube){cube.style.animation="none";cube.style.transform="none";}
+   if(cube){cube.style.animation="none";cube.style.transition="none";cube.style.transform="none";}
    // O motor desenha sempre com H=240 px. A escala recoloca cada formato
    // na proporção física de sua altura real (jewel, DVD, caixas grandes).
-   const card={el,host,cube,spec};
+   const card={el,host,cube,spec,baseAngle:-8,spinOffset:0};
    liveCards.set(i,card);return card;
  }
  function removeCard(i){const c=liveCards.get(i);if(c){c.el.remove();liveCards.delete(i);}}
@@ -126,7 +165,7 @@ function init(){
      // Fade the individual faces instead, so that perspective stays continuous.
      c.el.style.setProperty("--cf-face-opacity",String(opacity));
      c.el.style.pointerEvents=opacity>.05?"":"none";
-     if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${angle}deg) scaleX(.875)`;
+     c.baseAngle=angle;paintCardAngle(c);
      // Selection accessibility changes only when the focused game changes.
      if(c.current!==(i===best)){
        c.current=i===best;c.el.classList.toggle("cf-current",c.current);
@@ -135,6 +174,7 @@ function init(){
    }
    if(best!==active){if(active>=0)window.__uiSounds?.play("navigate");active=best;updateMeta();}
    if(range.value!==String(best))range.value=String(best);
+   ensureSpin();
  }
  function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
  function updateMeta(){
@@ -193,7 +233,7 @@ function init(){
    animation=requestAnimationFrame(tick);
  }
  function openDetails(){
-   closeMenu();const g=focused();if(!g||isOpen())return;cancel();
+   closeMenu();const g=focused();if(!g||isOpen())return;cancel();resetSpin();
    // O seletor original trabalha em view. Usa o catálogo completo, sem
    // persistir os filtros do Coverflow nas preferências da estante.
    if(selected!=null)deselect();
@@ -225,9 +265,9 @@ function init(){
  range.addEventListener("input",()=>{cancel();position=Number(range.value);queueDraw();});
  $("cfPrev").onclick=()=>animateTo(navigationBase()-1);$("cfNext").onclick=()=>animateTo(navigationBase()+1);$("cfDetails").onclick=openDetails;
  search.addEventListener("input",filter);platform.addEventListener("change",filter);genre.addEventListener("change",filter);sort.addEventListener("change",filter);
- window.addEventListener("pagehide",()=>{const g=focused();if(g)try{localStorage.setItem("coverflow.focus",ovrKey(g));}catch(_){}});
+ window.addEventListener("pagehide",()=>{resetSpin();const g=focused();if(g)try{localStorage.setItem("coverflow.focus",ovrKey(g));}catch(_){}});
  new ResizeObserver(queueDraw).observe(stageEl);
- new MutationObserver(()=>{if(!isOpen()){refreshPending=false;rebuildCards();}}).observe(detail,{attributes:true,attributeFilter:["class"]});
+ new MutationObserver(()=>{if(!isOpen()){refreshPending=false;rebuildCards();}else resetSpin();}).observe(detail,{attributes:true,attributeFilter:["class"]});
  filter();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
