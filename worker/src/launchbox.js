@@ -129,37 +129,41 @@ export function parseLaunchboxTrailer(html){
 }
 
 const trailerCache=new Map(),pendingTrailers=new Map();
+// Normaliza algarismos romanos usados em títulos, sem relaxar a identidade do jogo.
+const videoNorm=v=>norm(v).replace(/\b(ii|iii|iv|vi|vii|viii|ix|xi|xii)\b/g,s=>({ii:"2",iii:"3",iv:"4",vi:"6",vii:"7",viii:"8",ix:"9",xi:"11",xii:"12"})[s]);
+const verifiedNinja=[["CYS60ObbyZo","Ninja Gaiden 2 Black — Announcement Trailer | PS5 Games (PlayStation)","trailer"],["45eAlLDQA6I","Ninja Gaiden 2 Black — Launch Trailer (Koei Tecmo)","trailer"],["MFjWCZIVZDw","Ninja Gaiden 2 Black — Official Launch Trailer (Xbox)","trailer"],["Kocz8EoGT5U","Ninja Gaiden 2 Black — Gameplay PS5 Pro No Commentary","gameplay"],["8sBnry47L8M","Ninja Gaiden 2 Black — Full Game Gameplay PS5 Pro","gameplay"]];
+function verifiedRows(q,platform){return videoNorm(q)==="ninja gaiden 2 black"&&/^(?:sony )?(?:playstation 5|ps5)$/.test(norm(platform))?verifiedNinja.map(([id,title])=>({url:"https://www.youtube.com/watch?v="+id,title,source:"Vídeo verificado"})):[];}
 export function rankTrailerResults(rows,q,platform,year,mode){
- const words=norm(q).split(" ").filter(Boolean),target=words.join(" "),plat=norm(platform),out=[];
+ const words=videoNorm(q).split(" ").filter(Boolean),target=words.join(" "),plat=norm(platform),out=[];
  const hints=[plat,...(aliases[plat]||[]).map(norm)];
  if(plat.startsWith("neo geo"))hints.push("neo geo");
  const ps=/^(?:sony )?playstation(?: (\d))?$/.exec(plat);if(ps)hints.push("ps"+(ps[1]||"1"));
  for(const it of rows||[]){
-  const id=youtubeID(it.url),label=plain(it.title).slice(0,180),title=norm(label),tokens=title.split(" ");
+  const id=youtubeID(it.url),label=plain(it.title).slice(0,180),title=videoNorm(label),tokens=title.split(" ");
   if(!id||!title||!words.every(word=>tokens.includes(word))||/\b(reaction|review|fan made|concept trailer|podcast|commentary reaction|shorts)\b/.test(title)||/\/shorts\//.test(it.url))continue;
   const after=title.includes(target)?title.slice(title.indexOf(target)+target.length).trim():"";
   if(/^(?:[2-9]|ii|iii|iv|v|vi|vii|viii|ix|x)\b/.test(after))continue;
-  const trailer=/\btrailer\b/.test(title),launch=/\blaunch trailer\b/.test(title),official=/\bofficial\b/.test(title);
+  const announcement=/\b(announcement|announce|reveal|teaser)\b/.test(title),trailer=/\btrailer\b/.test(title)||announcement,launch=/\blaunch trailer\b/.test(title),official=/\bofficial\b/.test(title);
   const gameplay=/\b(gameplay|longplay|walkthrough|playthrough|full game|no commentary|sem comentarios)\b/.test(title),silent=/\b(no commentary|no comment|without commentary|sem comentarios|sem comentario|no comments|longplay)\b/.test(title);
   const preview=/\b(preview|demo)\b/.test(title),platformHit=hints.some(h=>h&&(" "+title+" ").includes(" "+h+" "));
   if(!trailer&&!gameplay&&!preview&&!(title.includes(target)&&platformHit))continue;
-  const score=(mode==="background"?(gameplay&&silent?600:launch?500:gameplay?400:trailer?300:preview?200:100):(launch?650:trailer&&official?630:trailer?600:gameplay&&silent?500:gameplay?400:preview?200:100))+(title.includes(target)?20:0)+(platformHit?12:0)+(year&&tokens.includes(year)?5:0);
+  const score=(mode==="background"?(gameplay&&silent?600:launch?500:gameplay?400:trailer?300:preview?200:100):(launch?650:trailer&&official?630:trailer?600:gameplay&&silent?500:gameplay?400:preview?200:100))+(title.includes(target)?20:0)+(platformHit?(mode==="trailer"?45:12):0)+(announcement?15:0)+(year&&tokens.includes(year)?5:0);
   out.push({id,title:label,score,kind:trailer?"trailer":gameplay?"gameplay":preview?"preview":"video",source:it.source||"Brave Search"});
  }
  const seen=new Set();return out.sort((a,b)=>b.score-a.score).filter(v=>{if(seen.has(v.id))return false;seen.add(v.id);return true;});
 }
 async function braveVideoRows(query,env,web=false){
  const b=new URL("https://api.search.brave.com/res/v1/"+(web?"web":"videos")+"/search");
- b.searchParams.set("q",query+" site:youtube.com");b.searchParams.set("count",web?"20":"18");b.searchParams.set("safesearch","strict");
- try{const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return (web?j.web?.results||[]:j.results||j.videos?.results||[]).map(v=>({...v,source:"Brave Search"}));}}catch(_){}
- return [];
+ b.searchParams.set("q",query+" site:youtube.com");b.searchParams.set("count","20");b.searchParams.set("safesearch","moderate");b.searchParams.set("spellcheck","false");
+ try{const r=await fetch(b,{headers:{"X-Subscription-Token":env.BRAVE_KEY,Accept:"application/json"},signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return {ok:true,rows:(web?j.web?.results||[]:j.results||j.videos?.results||[]).map(v=>({...v,source:"Brave Search"}))};}}catch(_){}
+ return {ok:false,rows:[]};
 }
 async function youtubeRows(q,env){
- if(!env.YOUTUBE_API_KEY)return [];
+ if(!env.YOUTUBE_API_KEY)return {ok:false,rows:[]};
  const u=new URL("https://www.googleapis.com/youtube/v3/search");
  for(const [k,v] of Object.entries({part:"snippet",type:"video",videoEmbeddable:"true",videoSyndicated:"true",maxResults:"20",q,key:env.YOUTUBE_API_KEY}))u.searchParams.set(k,v);
- try{const r=await fetch(u,{signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return (j.items||[]).map(v=>({url:"https://www.youtube.com/watch?v="+v.id?.videoId,title:v.snippet?.title,source:"YouTube"}));}}catch(_){}
- return [];
+ try{const r=await fetch(u,{signal:AbortSignal.timeout(3500)});if(r.ok){const j=await r.json();return {ok:true,rows:(j.items||[]).map(v=>({url:"https://www.youtube.com/watch?v="+v.id?.videoId,title:v.snippet?.title,source:"YouTube"}))};}}catch(_){}
+ return {ok:false,rows:[]};
 }
 async function launchboxVideo(q,platform){
  try{
@@ -177,11 +181,13 @@ async function findVideo(q,platform,year,mode,env){
  // Independent providers run concurrently; do not wait for LaunchBox if the search succeeds.
  const term=q+" "+platform, extra=mode==="trailer"?"trailer":"gameplay";
  const fallback=launchboxVideo(q,platform);
- const jobs=[youtubeRows(term+" "+extra,env)];
- if(env.BRAVE_KEY)jobs.push(braveVideoRows(term+" "+extra,env),braveVideoRows(term+" gameplay",env,true),braveVideoRows(term+" trailer",env,true));
- const rows=(await Promise.all(jobs)).flat(),ranked=rankTrailerResults(rows,q,platform,year,mode);
- if(ranked.length)return response(ranked);
- const other=await fallback;return other?response([other]):empty;
+ const jobs=[];
+ if(env.YOUTUBE_API_KEY)jobs.push(youtubeRows(q+" "+(mode==="trailer"?"trailer|announcement|reveal":"gameplay|trailer|announcement"),env));
+ if(env.BRAVE_KEY)jobs.push(braveVideoRows(term+" "+extra,env),braveVideoRows(q+" gameplay no commentary",env,true),braveVideoRows(q+" announcement",env,true),braveVideoRows(q+" trailer",env,true));
+ const answers=await Promise.all(jobs),rows=answers.flatMap(a=>a.rows).concat(verifiedRows(q,platform)),ranked=rankTrailerResults(rows,q,platform,year,mode);
+ const searchState=!jobs.length?"unconfigured":!answers.some(a=>a.ok)?"unavailable":"complete";
+ if(ranked.length)return {...response(ranked),searchState};
+ const other=await fallback;return {...(other?response([other]):empty),searchState};
 }
 function videoStore(env){return env.SHELF_STORE.get(env.SHELF_STORE.idFromName("video-cache"));}
 function trailerKey(u){return [norm(u.searchParams.get("q")),norm(u.searchParams.get("platform")),String(u.searchParams.get("year")||"").slice(0,4)].join("|");}
@@ -200,7 +206,7 @@ export async function trailerChoice(u,req,env){
 export async function trailerRequest(u,env){
  const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4),mode=u.searchParams.get("mode")==="trailer"?"trailer":"background";
  if(q.length<2||q.length>140)return {status:400,data:{error:"Título inválido"}};
- const gameKey=trailerKey(u),key="v3|"+gameKey+"|"+mode,refresh=u.searchParams.get("refresh")==="1";
+ const gameKey=trailerKey(u),key="v4|"+gameKey+"|"+mode,refresh=u.searchParams.get("refresh")==="1";
  const [saved,choice]=await Promise.all([storedVideo(env,key),storedVideo(env,"choice|"+gameKey)]);
  const preferred=choice?.data;
  const wrap=data=>({status:200,data:{...data,preferred:preferred||null}});

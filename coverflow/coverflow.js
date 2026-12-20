@@ -154,12 +154,17 @@ function init(){
    for(const [k,v] of Object.entries(options))u.searchParams.set(k,String(v));
    frame.src=u.href;return frame;
  }
+ function verifiedVideos(g,mode="trailer"){
+   if(!g||normalize(g.t).replace(/\bii\b/g,"2")!=="ninja gaiden 2 black"||!(g.key==="ps5"||/^(?:sony )?(?:playstation 5|ps5)$/.test(normalize(g.p))))return [];
+   const rows=[["CYS60ObbyZo","Ninja Gaiden 2 Black — Announcement Trailer | PS5 Games (PlayStation)","trailer"],["45eAlLDQA6I","Ninja Gaiden 2 Black — Launch Trailer (Koei Tecmo)","trailer"],["MFjWCZIVZDw","Ninja Gaiden 2 Black — Official Launch Trailer (Xbox)","trailer"],["Kocz8EoGT5U","Ninja Gaiden 2 Black — Gameplay PS5 Pro No Commentary","gameplay"],["8sBnry47L8M","Ninja Gaiden 2 Black — Full Game Gameplay PS5 Pro","gameplay"]].map(([id,title,kind])=>({id,title,kind,source:"Vídeo verificado"}));return mode==="background"?rows.slice(3).concat(rows.slice(0,3)):rows;
+ }
  function pinnedVideo(g){
    if(g&&normalize(g.t)==="ninja combat"&&(g.key==="ngcd"||normalize(g.p)==="neo geo cd"))return {id:"2xsNufdGIWU",kind:"gameplay",source:"Escolha manual",title:"Ninja Combat — Gameplay"};
    return null;
  }
  async function videoLookup(g,mode,signal,ignorePinned=false,refresh=false){
    const chosen=choiceFor(g);if(chosen&&!ignorePinned)return chosen;
+   if(!refresh){const verified=verifiedVideos(g,mode);if(verified.length)return {...verified[0],results:verified};}
    if(mode==="background"&&!refresh){const local=diskVideo(ovrKey(g)+"|background")||diskVideo(ovrKey(g)+"|trailer");if(validID(local?.id))return local;}
    const k=ovrKey(g)+"|"+mode,known=trailerMemo.get(k)||videoDisk[k];
    if(!refresh&&known&&Date.now()-known.at<(known.data.results?.length>=5?2592000000:known.data.id?86400000:60000))return known.data;
@@ -180,13 +185,13 @@ function init(){
  async function startTrailer(g,k,seq,deadline){
    const valid=()=>seq===trailerSeq&&trailerKey===k&&!document.hidden&&!trailerModal.open&&!isOpen()&&focused()===g;
    if(!valid())return;
-   if(!token()&&!choiceFor(g)&&!diskVideo(ovrKey(g)+"|background")&&!diskVideo(ovrKey(g)+"|trailer")){videoAccess.hidden=false;trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
+   if(!token()&&!choiceFor(g)&&!verifiedVideos(g).length&&!diskVideo(ovrKey(g)+"|background")&&!diskVideo(ovrKey(g)+"|trailer")){videoAccess.hidden=false;trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
    videoAccess.hidden=true;trailerStatus(choiceFor(g)||diskVideo(ovrKey(g)+"|background")||diskVideo(ovrKey(g)+"|trailer")?"Recuperando vídeo salvo…":"Buscando vídeo…",true);
    try{
      const ctrl=new AbortController();trailerAbort=ctrl;
      const [data,yt]=await Promise.all([videoLookup(g,"background",ctrl.signal),api()]);
      if(!valid())return;
-     const id=data.id;if(!validID(id)){trailerStatus("Nenhum vídeo encontrado.");return;}
+     const id=data.id;if(!validID(id)){trailerStatus(data.searchState==="unconfigured"?"Busca automática não configurada.":data.searchState==="unavailable"?"Serviços de busca indisponíveis.":"Busca automática sem resultados.");return;}
      videoLink.href="https://www.youtube.com/watch?v="+id;videoLink.hidden=false;trailerStatus("Vídeo encontrado · Carregando player…",true);
      const host=frameFor(id,true);host.className="cf-trailer-player";host.tabIndex=-1;trailerLayer.appendChild(host);
      let retried=false,started=false;
@@ -213,7 +218,7 @@ function init(){
    const g=focused();if(!canTrailer()||!g){if(trailerKey)stopTrailer();return;}
    const k=ovrKey(g);if(trailerKey===k)return;
    stopTrailer();trailerKey=k;const seq=trailerSeq,deadline=performance.now()+2500;
-   trailerStatus("Preparando vídeo…",true);videoAccess.hidden=!!token()||!!choiceFor(g);if(!token()&&!choiceFor(g)&&!diskVideo(ovrKey(g)+"|background")&&!diskVideo(ovrKey(g)+"|trailer")){trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
+   trailerStatus("Preparando vídeo…",true);videoAccess.hidden=!!token()||!!choiceFor(g)||!!verifiedVideos(g).length;if(!token()&&!choiceFor(g)&&!verifiedVideos(g).length&&!diskVideo(ovrKey(g)+"|background")&&!diskVideo(ovrKey(g)+"|trailer")){trailerStatus("Informe o código de acesso para buscar vídeos.");return;}
    // Warm the player on selection; debounce the network lookup to avoid rapid-swipe requests.
    api().catch(()=>{});trailerTimer=setTimeout(()=>{trailerTimer=0;startTrailer(g,k,seq,deadline);},450);
  }
@@ -224,7 +229,7 @@ function init(){
  function renderSuggestions(){
    const choices=modalVideos.filter(v=>v.id!==modalActive).slice(0,4);suggestionsGrid.replaceChildren();modalSuggestions.hidden=!modalGame;if(!modalGame)return;
    for(const v of choices){const b=document.createElement("button");b.type="button";b.className="cf-video-choice";const img=document.createElement("img");img.loading="lazy";img.decoding="async";img.alt="";img.src="https://i.ytimg.com/vi/"+v.id+"/mqdefault.jpg";const label=document.createElement("span");label.className="cf-video-label";label.textContent=v.title||((modalGame?.t||"Jogo")+" · "+videoKind(v));b.title=label.textContent;b.append(img,label);b.addEventListener("click",()=>selectModalVideo(v));suggestionsGrid.appendChild(b);}
-   const searches=["gameplay no commentary","launch trailer","walkthrough","gameplay"];
+   const searches=["announcement trailer","launch trailer","gameplay no commentary","gameplay"];
    for(let j=choices.length;j<4;j++){const a=document.createElement("a");a.className="cf-video-choice cf-video-search-choice";a.target="_blank";a.rel="noopener noreferrer";a.href="https://www.youtube.com/results?search_query="+encodeURIComponent(modalGame.t+" "+modalGame.p+" "+searches[j]);a.textContent="↗ Buscar "+searches[j];suggestionsGrid.appendChild(a);}
    suggestionStatus.textContent=choices.length<4?"Se faltarem vídeos, busque no YouTube e cole o link aqui.":"Toque em um vídeo para reproduzir e salvar como preferido.";
  }
@@ -234,10 +239,10 @@ function init(){
  async function loadModal(g,refresh=false){
    const seq=++modalSeq;if(modalAbort)modalAbort.abort();const ctrl=new AbortController();modalAbort=ctrl;
    const saved=diskVideo(ovrKey(g)+"|trailer"),bg=diskVideo(ovrKey(g)+"|background"),chosen=choiceFor(g),authed=!!token();modalAuth.hidden=authed;
-   if(!refresh){trailerScreen.replaceChildren();modalVideos=videoList(chosen,saved,[...(saved?.results||[])],bg,[...(bg?.results||[])]);modalActive="";renderSuggestions();if(modalVideos.length)playModalVideo(modalVideos[0]);}
+   if(!refresh){trailerScreen.replaceChildren();modalVideos=videoList(chosen,verifiedVideos(g),saved,[...(saved?.results||[])],bg,[...(bg?.results||[])]);modalActive="";renderSuggestions();if(modalVideos.length)playModalVideo(modalVideos[0]);}
    if(!authed){modalBusy(false);if(!modalActive)modalMsg.textContent="Informe o código de acesso ou pesquise no YouTube.";return;}
    modalBusy(true);suggestionStatus.textContent="Buscando outras opções…";if(!modalActive)modalMsg.textContent="Buscando vídeos…";
-   try{const data=await videoLookup(g,"trailer",ctrl.signal,true,refresh);if(seq!==modalSeq||!trailerModal.open)return;modalVideos=videoList(choiceFor(g),data.preferred,[data,...(Array.isArray(data.results)?data.results:[])],modalVideos);if(!modalVideos.length){modalMsg.textContent="Nenhum vídeo encontrado. Use uma busca abaixo ou cole um link.";renderSuggestions();return;}if(!modalActive)playModalVideo(modalVideos[0]);else renderSuggestions();}catch(e){if(seq===modalSeq&&trailerModal.open){if(!modalActive)modalMsg.textContent=e.message||"Busca indisponível.";suggestionStatus.textContent="Busca indisponível. Use as opções de pesquisa ou cole um link.";if(/acesso/i.test(e.message||""))modalAuth.hidden=false;}}finally{if(seq===modalSeq)modalBusy(false);}
+   try{const data=await videoLookup(g,"trailer",ctrl.signal,true,refresh);if(seq!==modalSeq||!trailerModal.open)return;modalVideos=videoList(choiceFor(g),data.preferred,[data,...(Array.isArray(data.results)?data.results:[])],modalVideos);if(!modalVideos.length){modalMsg.textContent=data.searchState==="unconfigured"?"Busca automática não configurada no servidor.":data.searchState==="unavailable"?"Serviços de busca indisponíveis no momento.":"A busca automática não retornou vídeos compatíveis.";renderSuggestions();return;}if(!modalActive)playModalVideo(modalVideos[0]);else renderSuggestions();}catch(e){if(seq===modalSeq&&trailerModal.open){if(!modalActive)modalMsg.textContent=e.message||"Busca indisponível.";suggestionStatus.textContent="Busca indisponível. Use as opções de pesquisa ou cole um link.";if(/acesso/i.test(e.message||""))modalAuth.hidden=false;}}finally{if(seq===modalSeq)modalBusy(false);}
  }
  $("cfVideoRefresh").addEventListener("click",()=>{if(modalGame)loadModal(modalGame,true);});
  $("cfManualVideo").addEventListener("submit",e=>{e.preventDefault();const field=$("cfManualVideoURL"),id=youtubeLinkID(field.value.trim());if(!id){suggestionStatus.textContent="Cole um endereço válido do YouTube.";return;}field.value="";selectModalVideo({id,kind:"video",title:modalGame.t+" — vídeo escolhido",source:"Escolha manual"});});
