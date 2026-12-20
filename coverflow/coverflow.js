@@ -22,6 +22,8 @@ function init(){
  const $=id=>document.getElementById(id), track=$("cfTrack"), stageEl=$("cfStage"), detail=$("detail"), range=$("cfRange");
  const search=$("cfSearch"), platform=$("cfPlatform"), genre=$("cfGenre"), sort=$("cfSort");
  const menu=$("cfMenu"),remember=$("cfRemember");
+ // Share the existing sound preference/button between both modes.
+ if(typeof soundButton!=="undefined"){soundButton.classList.add("cf-shelf-link");menu.querySelector(".cf-filters").appendChild(soundButton);}
  const closeMenu=()=>{menu.open=false;};
  document.addEventListener("click",e=>{if(menu.open&&!menu.contains(e.target))closeMenu();});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu.open){closeMenu();menu.querySelector("summary").focus();}});
@@ -131,7 +133,7 @@ function init(){
        c.el.tabIndex=c.current?0:-1;c.el.setAttribute("aria-current",c.current?"true":"false");
      }
    }
-   if(best!==active){active=best;updateMeta();}
+   if(best!==active){if(active>=0)window.__uiSounds?.play("navigate");active=best;updateMeta();}
    if(range.value!==String(best))range.value=String(best);
  }
  function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
