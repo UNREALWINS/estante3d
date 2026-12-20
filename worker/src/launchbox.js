@@ -1,0 +1,101 @@
+// Public LaunchBox Games Database pages. No ScreenScraper credentials or
+// quota are used. Only the requested lookup is fetched, never the full catalog.
+const BASE="https://gamesdb.launchbox-app.com";
+const CDN="https://images.launchbox-app.com/";
+const R2="https://gamesdb-images.launchbox.gg/";
+const cache=new Map();
+const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const aliases={
+ "playstation":["Sony Playstation"],"ps1":["Sony Playstation"],"playstation 2":["Sony Playstation 2"],"ps2":["Sony Playstation 2"],
+ "playstation 3":["Sony Playstation 3"],"ps3":["Sony Playstation 3"],"playstation 4":["Sony Playstation 4"],"ps4":["Sony Playstation 4"],
+ "playstation 5":["Sony Playstation 5"],"ps5":["Sony Playstation 5"],"psp":["Sony PSP"],"playstation vita":["Sony Playstation Vita"],
+ "xbox":["Microsoft Xbox"],"xbox 360":["Microsoft Xbox 360"],"xbox one":["Microsoft Xbox One"],"xbox series x":["Microsoft Xbox Series X/S","Microsoft Xbox Series X"],
+ "nes":["Nintendo Entertainment System"],"family computer famicom":["Nintendo Famicom","Nintendo Entertainment System"],
+ "family computer disk system":["Nintendo Famicom Disk System"],"super famicom":["Nintendo Super Famicom","Super Nintendo Entertainment System"],
+ "snes":["Super Nintendo Entertainment System"],"nintendo 64":["Nintendo 64"],"gamecube":["Nintendo GameCube"],"wii":["Nintendo Wii"],"wii u":["Nintendo Wii U"],
+ "nintendo switch":["Nintendo Switch"],"nintendo switch 2":["Nintendo Switch 2"],"nintendo ds":["Nintendo DS"],"nintendo 3ds":["Nintendo 3DS"],
+ "game boy":["Nintendo Game Boy"],"game boy color":["Nintendo Game Boy Color"],"game boy advance":["Nintendo Game Boy Advance"],
+ "genesis mega drive":["Sega Genesis","Sega Mega Drive"],"sega master system":["Sega Master System"],"sega cd":["Sega CD","Sega Mega CD"],"sega 32x":["Sega 32X"],
+ "saturn":["Sega Saturn"],"dreamcast":["Sega Dreamcast"],"game gear":["Sega Game Gear"],
+ "neo geo aes":["SNK Neo Geo AES","SNK Neo Geo"],"neo geo mvs":["SNK Neo Geo MVS"],"neo geo cd":["SNK Neo Geo CD"],"neo geo pocket color":["SNK Neo Geo Pocket Color"],
+ "pc engine":["NEC PC Engine","NEC TurboGrafx-16"],"pc":["Windows","MS-DOS"],"atari 2600 vcs":["Atari 2600"],"n gage":["Nokia N-Gage"]
+};
+function platformMatches(a,b){const n=norm(a);return !!n&&(n===norm(b)||(aliases[n]||[]).some(v=>norm(v)===norm(b)));}
+function decode(s){return String(s||"").replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,(m,v)=>{const k=v.toLowerCase(),named={amp:"&",quot:'"',apos:"'",lt:"<",gt:">",nbsp:" "};if(k in named)return named[k];const n=k.startsWith("#x")?parseInt(k.slice(2),16):Number(k.slice(1));return n>=0&&n<=0x10ffff?String.fromCodePoint(n):m;});}
+const plain=s=>decode(String(s||"").replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
+function attr(s,key){const m=new RegExp("\\b"+key+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')","i").exec(s);return m?decode(m[1]??m[2]):"";}
+function safeImage(s){try{const u=new URL(s,BASE);if(u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&["images.launchbox-app.com","gamesdb-images.launchbox.gg"].includes(u.hostname)&&/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return u.href;}catch(_){}return "";}
+function imageFile(file){file=String(file||"");if(!/^[a-z0-9_.-]+\.(?:jpe?g|png|webp)$/i.test(file)||file.includes(".."))return "";return safeImage((/^r2_/i.test(file)?R2:CDN)+file);}
+export function parseLaunchboxSearch(html,query,platform){
+ const out=[],seen=new Set();
+ for(const m of html.matchAll(/<a\b([^>]*?)>([\s\S]*?)<\/a\s*>/gi)){
+  const href=attr(m[1],"href");const id=/^\/games\/details\/(\d{1,12})(?:-[^/?#]*)?$/i.exec(href)?.[1];if(!id||seen.has(id))continue;
+  const title=plain(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i.exec(m[2])?.[1]);
+  const cardTitle=/<div\b[^>]*class=["'][^"']*\bcardTitle\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(m[2])?.[1]||"";
+  const system=plain(/<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(cardTitle)?.[1]);
+  if(!title||!system)continue;seen.add(id);
+  const thumb=safeImage(attr(/<img\b[^>]*>/i.exec(m[2])?.[0]||"","src"));
+  out.push({id,title:title.slice(0,180),platform:system.slice(0,100),thumb,page:BASE+href,match:platformMatches(platform,system)});
+ }
+ const q=norm(query);
+ function score(g){const t=norm(g.title);return (g.match?100:0)+(t===q?50:t.includes(q)?25:0);}
+ return out.sort((a,b)=>score(b)-score(a)).slice(0,50);
+}
+export function parseLaunchboxMedia(html){
+ const script=/<script\b[^>]*\bid=["']__NUXT_DATA__["'][^>]*>([\s\S]*?)<\/script\s*>/i.exec(html);
+ if(!script)throw Error("Página de mídia sem dados reconhecidos.");
+ const raw=JSON.parse(script[1]);if(!Array.isArray(raw))throw Error("Formato de mídia não reconhecido.");
+ const game=raw.find(v=>v&&typeof v==="object"&&!Array.isArray(v)&&"gameImages" in v&&"gameKey" in v);
+ if(!game||!Array.isArray(raw[game.gameImages]))throw Error("Lista de mídias não encontrada.");
+ const read=(o,k)=>raw[o?.[k]],name=String(read(game,"name")||"");
+ const platform=String(read(read(game,"platform"),"name")||"");
+ const results=[],seen=new Set();
+ for(const ref of raw[game.gameImages]){
+  const v=raw[ref];if(!v||typeof v!=="object")continue;
+  const type=String(read(v,"imageTypeName")||"");
+  const match=/^Box - (Front|Back|Spine)( - Reconstructed)?$/i.exec(type);if(!match)continue;
+  const full=imageFile(read(v,"fullGameImageFileName"));if(!full||seen.has(full))continue;seen.add(full);
+  const thumb=imageFile(read(v,"imageFileName"))||full;
+  results.push({face:match[1].toLowerCase(),reconstructed:!!match[2],region:String(read(v,"regionName")||"").slice(0,100),w:Number(read(v,"fullGameImageWidth"))||0,h:Number(read(v,"fullGameImageHeight"))||0,thumb,full});
+ }
+ results.sort((a,b)=>Number(a.reconstructed)-Number(b.reconstructed)||(b.w*b.h-a.w*a.h));
+ return {title:name,platform,results:results.slice(0,150)};
+}
+async function htmlPage(path){
+ const original=new URL(path,BASE);let u=original;
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
+ try{
+  for(let i=0;i<3;i++){
+   const r=await fetch(u.href,{redirect:"manual",signal:ctl.signal,headers:{"User-Agent":"UNREALGAMES Estante3D (personal cover lookup)","Accept":"text/html"}});
+   if([301,302,303,307,308].includes(r.status)){
+    const loc=r.headers.get("Location");if(!loc)throw Error("Redirecionamento inválido.");
+    const next=new URL(loc,u);if(next.origin!==BASE)throw Error("Redirecionamento fora do LaunchBox.");u=next;continue;
+   }
+   if(!r.ok)throw Error("LaunchBox indisponível (HTTP "+r.status+").");
+   if(Number(r.headers.get("Content-Length")||0)>6000000)throw Error("Resposta muito grande.");
+   const html=await r.text();if(html.length>6000000)throw Error("Resposta muito grande.");
+   return html;
+  }throw Error("Redirecionamentos em excesso.");
+ }finally{clearTimeout(timer);}
+}
+function cached(key){const x=cache.get(key);if(x&&Date.now()-x.at<15*60000)return x.value;cache.delete(key);return null;}
+function put(key,value){if(cache.size>=60)cache.delete(cache.keys().next().value);cache.set(key,{at:Date.now(),value});return value;}
+export async function launchboxRequest(u){
+ try{
+  if(u.pathname==="/launchbox-search"){
+   const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,120);
+   if(q.length<2||q.length>140)return {status:400,data:{error:"Pesquisa de 2 a 140 caracteres."}};
+   const key="search:"+q.toLowerCase()+"|"+platform.toLowerCase();let results=cached(key);
+   if(!results){
+    const html=await htmlPage("/games/results?id="+encodeURIComponent(q));results=parseLaunchboxSearch(html,q,platform);
+    if(!results.length&&!/0\s+results|no results|no games found/i.test(html))throw Error("Estrutura dos resultados do LaunchBox não reconhecida.");
+    put(key,results);
+   }
+   return {status:200,data:{source:"LaunchBox Games Database",results}};
+  }
+  const id=u.searchParams.get("id")||"";if(!/^\d{1,12}$/.test(id))return {status:400,data:{error:"Jogo inválido."}};
+  const key="media:"+id;let data=cached(key);
+  if(!data)data=put(key,parseLaunchboxMedia(await htmlPage("/games/details/"+id)));
+  return {status:200,data:{source:"LaunchBox Games Database",page:BASE+"/games/details/"+id,...data}};
+ }catch(e){return {status:502,data:{error:String(e.message||"LaunchBox indisponível.").slice(0,200)}};}
+}
