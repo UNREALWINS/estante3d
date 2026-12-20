@@ -1,4 +1,4 @@
-import {launchboxRequest,trailerRequest} from "./launchbox.js";
+import {launchboxRequest,trailerRequest,trailerChoice} from "./launchbox.js";
 // Private upstream credentials are Worker secrets, never returned to the browser.
 const ORIGIN="https://unrealwins.github.io";
 let systemCache=null;
@@ -20,6 +20,15 @@ export class ShelfStore{
  constructor(ctx){this.ctx=ctx;}
  async fetch(req){
   const u=new URL(req.url);
+  if(u.pathname==="/video-cache"){
+   const k=String(u.searchParams.get("key")||"");if(!k||k.length>280)return reply({error:"Chave inválida"},400);
+   const key="video:"+k;
+   if(req.method==="GET")return reply(await this.ctx.storage.get(key)||null);
+   if(req.method!=="PUT")return reply({error:"Método inválido"},405);
+   let data;try{data=await req.json();}catch(_){return reply({error:"Dados inválidos"},400);}
+   if(!data||JSON.stringify(data).length>12000)return reply({error:"Dados inválidos"},400);
+   await this.ctx.storage.put(key,data);return reply({saved:true});
+  }
   if(u.pathname==="/state-all"){
    // Leitura de todas as artes/ajustes salvos de uma vez (sem descrições, para reduzir o tamanho).
    const all=await this.ctx.storage.list({prefix:"game:"}),games={};
@@ -81,6 +90,10 @@ export default {async fetch(req,env){
   }
   if(u.pathname==="/state"){
    const key=cleanKey(u.searchParams.get("key"));if(!key)return reply({error:"Jogo inválido"},400);const id=env.SHELF_STORE.idFromName("collection");const target=new URL("https://shelf.internal/state");target.searchParams.set("key",key);return env.SHELF_STORE.get(id).fetch(new Request(target,{method:req.method,body:req.method==="PUT"?req.body:undefined,headers:{"Content-Type":"application/json"}}));
+  }
+  if(u.pathname==="/trailer-choice"){
+   if(req.method!=="PUT")return reply({error:"Método inválido"},405);
+   const result=await trailerChoice(u,req,env);return reply(result.data,result.status);
   }
   stage="limite de consultas";
   if(!env.SEARCH_LIMITER)return reply({error:"Limite de consultas não configurado"},503);
