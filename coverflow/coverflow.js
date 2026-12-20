@@ -116,10 +116,13 @@ function init(){
      const x=sign*(g.step*(Math.min(a,1)*1.12+Math.max(0,a-1)*(g.wide?.88:.82)));
      const z=-(Math.min(a,1)*215+Math.min(g.wide?265:400,Math.max(0,a-1)*(g.wide?42:58)));
      const angle=-8+sign*46*proximity;
-     const opacity=clamp(1-Math.max(0,a-g.radius+.45)/1.15,0,1);
+     // Fade reaches zero exactly where the mobile virtual window mounts/unmounts a card.
+     const opacity=clamp((g.radius+.5-a)/.95,0,1);
      c.el.style.transform=`translate3d(${x}px,0,${z}px) scale(${scale})`;
      c.el.style.zIndex=String(200-Math.round(a*25));
-     c.el.style.opacity=String(opacity);
+     // Opacity on a preserve-3d ancestor forces flattening (used transform-style: flat).
+     // Fade the individual faces instead, so that perspective stays continuous.
+     c.el.style.setProperty("--cf-face-opacity",String(opacity));
      c.el.style.pointerEvents=opacity>.05?"":"none";
      if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${angle}deg) scaleX(.875)`;
      // Selection accessibility changes only when the focused game changes.
