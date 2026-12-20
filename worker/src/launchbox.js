@@ -191,17 +191,17 @@ async function findVideo(q,platform,year,mode,env){
 }
 function videoStore(env){return env.SHELF_STORE.get(env.SHELF_STORE.idFromName("video-cache"));}
 function trailerKey(u){return [norm(u.searchParams.get("q")),norm(u.searchParams.get("platform")),String(u.searchParams.get("year")||"").slice(0,4)].join("|");}
-async function storedVideo(env,key,value){
- const u=new URL("https://shelf.internal/video-cache");u.searchParams.set("key",key);
+async function storedVideo(env,key,value,ifAbsent=false){
+ const u=new URL("https://shelf.internal/video-cache");u.searchParams.set("key",key);if(ifAbsent)u.searchParams.set("ifAbsent","1");
  try{const r=await videoStore(env).fetch(new Request(u,{method:value===undefined?"GET":"PUT",body:value===undefined?undefined:JSON.stringify(value)}));if(r.ok)return await r.json();}catch(_){}
  return null;
 }
-export async function trailerChoice(u,req,env){
+export async function trailerChoice(u,req,env,automatic=false){
  const key=trailerKey(u);if(key.length>250||!norm(u.searchParams.get("q")))return {status:400,data:{error:"Jogo inválido"}};
  let body;try{body=await req.json();}catch(_){return {status:400,data:{error:"Dados inválidos"}};}
  if(!ytID.test(body?.id||""))return {status:400,data:{error:"Vídeo inválido"}};
- const choice={id:body.id,kind:["trailer","gameplay","preview"].includes(body.kind)?body.kind:"video",source:"Escolha manual",title:plain(body.title).slice(0,180)};
- const r=await storedVideo(env,"choice|"+key,{at:Date.now(),data:choice});return r?.saved?{status:200,data:{saved:true}}:{status:503,data:{error:"Não foi possível salvar no servidor"}};
+ const choice={id:body.id,kind:["trailer","gameplay","preview"].includes(body.kind)?body.kind:"video",source:automatic?"Padrão automático":"Escolha manual",title:plain(body.title).slice(0,180)};
+ const r=await storedVideo(env,"choice|"+key,{at:Date.now(),data:choice},automatic);return r?.saved?{status:200,data:{saved:true,preferred:r.record?.data||choice}}:{status:503,data:{error:"Não foi possível salvar no servidor"}};
 }
 export async function trailerRequest(u,env){
  const q=(u.searchParams.get("q")||"").trim(),platform=(u.searchParams.get("platform")||"").trim().slice(0,100),year=(u.searchParams.get("year")||"").slice(0,4),mode=u.searchParams.get("mode")==="trailer"?"trailer":"background";
@@ -211,6 +211,8 @@ export async function trailerRequest(u,env){
  const preferred=choice?.data;
  const wrap=data=>({status:200,data:{...data,preferred:preferred||null}});
  const found=trailerCache.get(key)||saved;
+ // Um padrão confirmado dispensa qualquer nova busca em segundo plano.
+ if(!refresh&&mode==="background"&&ytID.test(preferred?.id||""))return wrap({...found?.data,...preferred,results:found?.data?.results||[]});
  if(!refresh&&found&&Date.now()-found.at<(found.data.results?.length>=5?2592000000:found.data.id?86400000:300000))return wrap(found.data);
  if(!pendingTrailers.has(key)){
   const p=findVideo(q,platform,year,mode,env).then(async data=>{if(!data.id&&found?.data?.id)data=found.data;const record={at:Date.now(),data};if(trailerCache.size>=200)trailerCache.delete(trailerCache.keys().next().value);trailerCache.set(key,record);if(data.id)await storedVideo(env,key,record);return data;}).finally(()=>pendingTrailers.delete(key));
