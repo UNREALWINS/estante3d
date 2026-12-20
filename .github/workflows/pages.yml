@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**', 'ui-sounds/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -2437,6 +2437,18 @@ jobs:
               print('Enriquecimento aplicado; enrich.json copiado (', src.stat().st_size, 'bytes )')
           else:
               print('Enriquecimento: arquivo ausente ou ja aplicado, pulando.')
+          PY
+      - name: Publicar sons de interface compartilhados
+        run: |
+          python - <<'PY'
+          import pathlib, shutil
+          source = pathlib.Path('ui-sounds')
+          shutil.copytree(source, 'site/ui-sounds', dirs_exist_ok=True)
+          p = pathlib.Path('site/index.html')
+          s = p.read_text(encoding='utf-8')
+          assert s.count('</body>') == 1
+          s = s.replace('</body>', '<script src="ui-sounds/ui-sounds.js"></script></body>', 1)
+          p.write_text(s, encoding='utf-8')
           PY
       - name: Gerar visualização Coverflow
         run: |
