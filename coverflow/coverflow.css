@@ -78,3 +78,13 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 /* Preserve the 3D context during edge fades. Only individual faces and the
    shadow receive opacity; the slot, model and cube never become translucent. */
 #cfApp .cf-slot .cf,#cfApp .cf-slot .cf-model::before{opacity:var(--cf-face-opacity,1)}
+
+/* Interruptor de giro 3D (opcional, salvo por dispositivo). */
+#cfMenu .cf-spin-toggle{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px;font-size:13px;color:#edf1f8;cursor:pointer}
+#cfMenu .cf-spin-toggle input{position:absolute;right:2px;width:38px;height:22px;opacity:0;cursor:pointer;margin:0}
+#cfMenu .cf-switch-track{position:relative;width:38px;height:22px;flex:none;border:1px solid #657286aa;border-radius:999px;background:#3e4755;pointer-events:none;transition:background .16s}
+#cfMenu .cf-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .16s}
+#cfMenu .cf-spin-toggle input:checked+.cf-switch-track{background:#2871c7;border-color:#73bcff}
+#cfMenu .cf-spin-toggle input:checked+.cf-switch-track::after{transform:translateX(16px)}
+#cfMenu .cf-spin-toggle input:focus-visible+.cf-switch-track{outline:2px solid #73bcff;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#cfMenu .cf-switch-track,#cfMenu .cf-switch-track::after{transition:none}}
