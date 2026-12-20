@@ -28,7 +28,7 @@ function init(){
  for(const g of ALL){platforms.set(g.key,g.p);genreParts(g).forEach(x=>genres.add(x));}
  for(const [k,p] of [...platforms].sort((a,b)=>a[1].localeCompare(b[1],"pt-BR")))platform.add(new Option(p,k));
  for(const g of [...genres].sort((a,b)=>a.localeCompare(b,"pt-BR")))genre.add(new Option(g,g));
- let initial=true,items=[],position=0,active=-1,animation=0,dragState=null,refreshTimer=0,refreshPending=false,lastWheel=0,liveCards=new Map();
+ let initial=true,items=[],position=0,active=-1,animation=0,dragState=null,refreshTimer=0,refreshPending=false,lastWheel=0,liveCards=new Map(),drawFrame=0,tweenTarget=null,tweenVelocity=0;
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const focused=()=>items.length?items[clamp(Math.round(position),0,items.length-1)]:null;
  const isOpen=()=>detail.classList.contains("open");
@@ -65,37 +65,52 @@ function init(){
  }
  function removeCard(i){const c=liveCards.get(i);if(c){c.el.remove();liveCards.delete(i);}}
  function rebuildCards(){for(const i of [...liveCards.keys()])removeCard(i);draw();}
- function syncCards(){
-   const n=mobile.matches?3:4,mid=Math.round(position);
+ function geometry(){
+   const width=stageEl.clientWidth||innerWidth,height=stageEl.clientHeight||420;
+   const narrow=width<650;
+   const designH=Math.max(112,Math.min(narrow?height*.75:height*.82,width*(narrow?.73:.34),narrow?340:530));
+   // Ultrawide: allocate a bounded number of extra neighbors based on available width.
+   // Touch devices retain their original seven-model budget.
+   const wide=!mobile.matches&&width>=1500&&(width/Math.max(1,innerHeight)>=2.05||width/height>=2.7);
+   const radius=mobile.matches?3:wide?clamp(Math.round(width/(designH*.60)),6,7):4;
+   const edgeProjection=1600/(1600+Math.min(480,215+(radius-1)*42));
+   const step=wide?Math.min(designH*.80,width*.45/((1.12+(radius-1)*.88)*edgeProjection)):Math.min(width*(narrow?.26:.175),designH*.66);
+   return {wide,radius,designH,step};
+ }
+ function syncCards(g){
+   // Keep one offscreen buffer at each end on desktop (never on mobile).
+   const n=g.radius+(mobile.matches?0:1),mid=Math.round(position);
    for(const i of [...liveCards.keys()])if(Math.abs(i-mid)>n)removeCard(i);
    for(let i=Math.max(0,mid-n);i<=Math.min(items.length-1,mid+n);i++)if(!liveCards.has(i))makeCard(i);
  }
  function draw(){
-   position=clamp(position,0,Math.max(0,items.length-1));syncCards();
-   const width=stageEl.clientWidth||innerWidth, height=stageEl.clientHeight||420;
-   const narrow=width<650;
-   const designH=Math.max(112,Math.min(narrow?height*.75:height*.82, width*(narrow?.73:.34),narrow?340:530));
-   const step=Math.min(width*(narrow?.26:.175),designH*.66);
-   let best=Math.round(position);
+   position=clamp(position,0,Math.max(0,items.length-1));
+   const g=geometry();syncCards(g);
+   const best=Math.round(position);
    for(const [i,c] of liveCards){
      const d=i-position,a=Math.abs(d),sign=Math.sign(d);
      const proximity=Math.min(a,1);
-     const scale=designH/240*clamp(c.spec.h/190,.50,1.25)*(1-.22*proximity-.085*Math.max(0,a-1));
-     const x=sign*(step*(Math.min(a,1)*1.12+Math.max(0,a-1)*.82));
-     const z=-(Math.min(a,1)*215+Math.max(0,a-1)*58);
+     const sideScale=g.wide?Math.max(.46,1-.20*proximity-.055*Math.max(0,a-1)):Math.max(.35,1-.22*proximity-.085*Math.max(0,a-1));
+     const scale=g.designH/240*clamp(c.spec.h/190,.50,1.25)*sideScale;
+     const x=sign*(g.step*(Math.min(a,1)*1.12+Math.max(0,a-1)*(g.wide?.88:.82)));
+     const z=-(Math.min(a,1)*215+Math.min(g.wide?265:400,Math.max(0,a-1)*(g.wide?42:58)));
      const angle=-8+sign*46*proximity;
+     const opacity=clamp(1-Math.max(0,a-g.radius+.45)/1.15,0,1);
      c.el.style.transform=`translate3d(${x}px,0,${z}px) scale(${scale})`;
      c.el.style.zIndex=String(200-Math.round(a*25));
-     c.el.style.opacity=String(a>3.8?Math.max(.15,1-(a-3.8)*.6):1);
-     // Corrige somente a largura local da caixa no carrossel; altura e profundidade permanecem iguais.
+     c.el.style.opacity=String(opacity);
+     c.el.style.pointerEvents=opacity>.05?"":"none";
      if(c.cube)c.cube.style.transform=`rotateX(-3deg) rotateY(${angle}deg) scaleX(.875)`;
-     c.el.classList.toggle("cf-current",i===best);
-     c.el.tabIndex=i===best?0:-1;
-     c.el.setAttribute("aria-current",i===best?"true":"false");
+     // Selection accessibility changes only when the focused game changes.
+     if(c.current!==(i===best)){
+       c.current=i===best;c.el.classList.toggle("cf-current",c.current);
+       c.el.tabIndex=c.current?0:-1;c.el.setAttribute("aria-current",c.current?"true":"false");
+     }
    }
    if(best!==active){active=best;updateMeta();}
-   range.value=String(best);
+   if(range.value!==String(best))range.value=String(best);
  }
+ function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
  function updateMeta(){
    const g=focused();
    $("cfTitle").textContent=g?g.t:"Nenhum jogo";
@@ -116,18 +131,39 @@ function init(){
    position=Math.max(0,prior);active=-1;range.max=String(Math.max(0,items.length-1));
    rebuildCards();updateMeta();
  }
- function cancel(){if(animation)cancelAnimationFrame(animation);animation=0;}
+ function cancel(){
+   if(animation)cancelAnimationFrame(animation);
+   if(drawFrame)cancelAnimationFrame(drawFrame);
+   animation=0;drawFrame=0;tweenTarget=null;tweenVelocity=0;
+ }
+ const navigationBase=()=>tweenTarget===null?Math.round(position):tweenTarget;
+ function settle(){
+   if(refreshPending){refreshPending=false;rebuildCards();}
+ }
  function animateTo(index){
-   cancel();const target=clamp(Math.round(index),0,Math.max(0,items.length-1)),from=position;
-   if(reduced.matches||Math.abs(from-target)>9){position=target;draw();return;}
-   const began=performance.now(),duration=260;
-   function tick(now){const t=clamp((now-began)/duration,0,1);position=from+(target-from)*(1-(1-t)**3);draw();if(t<1)animation=requestAnimationFrame(tick);else{animation=0;if(refreshPending){refreshPending=false;rebuildCards();}}}
+   const target=clamp(Math.round(index),0,Math.max(0,items.length-1));
+   if(reduced.matches||Math.abs(position-target)>12){cancel();position=target;draw();settle();return;}
+   // Continuous critically damped motion: rapid inputs retarget the same
+   // animation without resetting its velocity on each click or wheel event.
+   if(tweenTarget!==null&&animation){tweenTarget=target;return;}
+   cancel();tweenTarget=target;let last=performance.now();
+   function tick(now){
+     const dt=clamp((now-last)/1000,0,.05);last=now;
+     const omega=17,x=position-tweenTarget,c=tweenVelocity+omega*x,decay=Math.exp(-omega*dt);
+     position=tweenTarget+(x+c*dt)*decay;
+     tweenVelocity=(tweenVelocity-omega*c*dt)*decay;
+     if(Math.abs(position-tweenTarget)<.002&&Math.abs(tweenVelocity)<.025){
+       position=tweenTarget;tweenTarget=null;tweenVelocity=0;animation=0;draw();settle();return;
+     }
+     position=clamp(position,0,Math.max(0,items.length-1));draw();
+     animation=requestAnimationFrame(tick);
+   }
    animation=requestAnimationFrame(tick);
  }
  function coast(v){
    cancel();if(reduced.matches||Math.abs(v)<.0015){animateTo(position);return;}
    let last=performance.now(),began=last;v=clamp(v,-.022,.022);
-   function tick(now){const dt=Math.min(35,now-last);last=now;position+=v*dt;v*=Math.exp(-dt/185);position=clamp(position,0,Math.max(0,items.length-1));draw();if(Math.abs(v)>.0015&&now-began<650&&position>0&&position<items.length-1)animation=requestAnimationFrame(tick);else{animation=0;animateTo(position);}}
+   function tick(now){const dt=Math.min(35,now-last);last=now;position+=v*dt;v*=Math.exp(-dt/235);position=clamp(position,0,Math.max(0,items.length-1));draw();if(Math.abs(v)>.0012&&now-began<850&&position>0&&position<items.length-1)animation=requestAnimationFrame(tick);else{animation=0;animateTo(position);}}
    animation=requestAnimationFrame(tick);
  }
  function openDetails(){
@@ -141,14 +177,14 @@ function init(){
  }
  stageEl.addEventListener("pointerdown",e=>{
    if(!e.isPrimary||e.button!==0||!items.length||isOpen())return;cancel();
-   dragState={id:e.pointerId,x:e.clientX,last:e.clientX,lastTime:performance.now(),distance:0,v:0,pressed:e.target.closest(".cf-slot")};
+   dragState={id:e.pointerId,x:e.clientX,last:e.clientX,lastTime:performance.now(),distance:0,v:0,sensitivity:mobile.matches?Math.max(75,stageEl.clientWidth*.15):Math.max(80,geometry().step*.78),pressed:e.target.closest(".cf-slot")};
    stageEl.setPointerCapture(e.pointerId);stageEl.classList.add("cf-drag");
  });
  stageEl.addEventListener("pointermove",e=>{
    const d=dragState;if(!d||e.pointerId!==d.id)return;
-   const now=performance.now(),dx=e.clientX-d.last,delta=-dx/Math.max(75,stageEl.clientWidth*.15);
+   const now=performance.now(),dx=e.clientX-d.last,delta=-dx/d.sensitivity;
    d.distance+=Math.abs(dx);d.v=d.v*.35+(delta/Math.max(8,now-d.lastTime))*.65;d.last=e.clientX;d.lastTime=now;
-   if(d.distance>4){position+=delta;draw();}
+   if(d.distance>4){position=clamp(position+delta,0,Math.max(0,items.length-1));queueDraw();}
  });
  function release(e,cancelled){
    const d=dragState;if(!d||d.id!==e.pointerId)return;
@@ -157,13 +193,13 @@ function init(){
    coast(!cancelled&&performance.now()-d.lastTime<120?d.v:0);
  }
  stageEl.addEventListener("pointerup",e=>release(e,false));stageEl.addEventListener("pointercancel",e=>release(e,true));stageEl.addEventListener("lostpointercapture",e=>release(e,true));
- stageEl.addEventListener("wheel",e=>{if(isOpen()||!items.length)return;e.preventDefault();const now=performance.now();if(now-lastWheel<100)return;lastWheel=now;const v=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(v)animateTo(Math.round(position)+Math.sign(v));},{passive:false});
- document.addEventListener("keydown",e=>{if(isOpen()||document.querySelector("#gamerGate.on")||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();animateTo(Math.round(position)+(e.key==="ArrowRight"?1:-1));}if(e.key==="Enter"&&e.target.closest("#cfStage")){e.preventDefault();openDetails();}});
- range.addEventListener("input",()=>{cancel();position=Number(range.value);draw();});
- $("cfPrev").onclick=()=>animateTo(Math.round(position)-1);$("cfNext").onclick=()=>animateTo(Math.round(position)+1);$("cfDetails").onclick=openDetails;
+ stageEl.addEventListener("wheel",e=>{if(isOpen()||!items.length)return;e.preventDefault();const now=performance.now();if(now-lastWheel<85)return;lastWheel=now;const v=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(v)animateTo(navigationBase()+Math.sign(v));},{passive:false});
+ document.addEventListener("keydown",e=>{if(isOpen()||document.querySelector("#gamerGate.on")||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();animateTo(navigationBase()+(e.key==="ArrowRight"?1:-1));}if(e.key==="Enter"&&e.target.closest("#cfStage")){e.preventDefault();openDetails();}});
+ range.addEventListener("input",()=>{cancel();position=Number(range.value);queueDraw();});
+ $("cfPrev").onclick=()=>animateTo(navigationBase()-1);$("cfNext").onclick=()=>animateTo(navigationBase()+1);$("cfDetails").onclick=openDetails;
  search.addEventListener("input",filter);platform.addEventListener("change",filter);genre.addEventListener("change",filter);sort.addEventListener("change",filter);
  window.addEventListener("pagehide",()=>{const g=focused();if(g)try{localStorage.setItem("coverflow.focus",ovrKey(g));}catch(_){}});
- new ResizeObserver(()=>draw()).observe(stageEl);
+ new ResizeObserver(queueDraw).observe(stageEl);
  new MutationObserver(()=>{if(!isOpen()){refreshPending=false;rebuildCards();}}).observe(detail,{attributes:true,attributeFilter:["class"]});
  filter();
 }
