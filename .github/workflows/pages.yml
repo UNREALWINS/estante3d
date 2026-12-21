@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**', 'ui-sounds/**', 'launchbox-art.js']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps1-longbox-left.png', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**', 'ui-sounds/**', 'launchbox-art.js']
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,6 +67,7 @@ jobs:
                       raise ValueError('Arquivo inesperado')
               z.extractall('site')
           pathlib.Path('site/covers/ps1-jewel-left.jpeg').write_bytes(pathlib.Path('ps1-jewel-left.jpeg').read_bytes())
+          pathlib.Path('site/covers/ps1-longbox-left.png').write_bytes(pathlib.Path('ps1-longbox-left.png').read_bytes())
           p = pathlib.Path('site/index.html')
           s = p.read_text(encoding='utf-8')
           # Auto cache-bust: o GitHub Pages fixa cache de 10 min no HTML; isto reduz para ~1 min
@@ -2203,6 +2204,8 @@ jobs:
           .stretch-art img{object-fit:fill!important}
           .stretch-longbox-front>img{left:50%!important;top:50%!important;width:100%!important;height:100%!important;object-fit:fill!important;transform:translate(-50%,-50%)!important}
           .stretch-longbox-front>.art{inset:0!important;width:100%!important;height:100%!important;transform:none!important;background-size:100% 100%!important}
+          .ps1-longbox-insert>img,.ps1-longbox-insert>.art-rotation-layer>img{left:0!important;top:0!important;right:0!important;bottom:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;transform:none!important;object-fit:fill!important}
+          .ps1-longbox-insert>.art,.ps1-longbox-insert>.art-rotation-layer>.art{inset:0!important;width:100%!important;height:100%!important;transform:none!important}
           #gameStretchToggle{margin-top:8px;width:100%}
           </style></head>''',1)
           # Cap mobile virtualization by item count as well as physical width.
@@ -2215,6 +2218,7 @@ jobs:
           try{STRETCH_GAMES=new Set(JSON.parse(localStorage.getItem("shelf.stretch.games")||"[]"));}catch(_){}
           function gameStretch(g){return !!g&&STRETCH_GAMES.has(ovrKey(g));}
           function stretchLongboxFront(front,g){
+            if(front?.classList.contains("ps1-longbox-front"))return;
             if(!front||!gameStretch(g)||!["ps1","saturn","segacd"].includes(g.key)||physicalCaseSpec(g).h<=150)return;
             // Saturn and Sega CD longboxes use the whole rectangular panel. Preserve atlas/wrap slices.
             if(["saturn","segacd"].includes(g.key)&&!front.querySelector(":scope > img"))return;
@@ -2226,8 +2230,43 @@ jobs:
             };
             fill();for(const img of front.querySelectorAll(":scope > img"))img.addEventListener("load",fill,{once:true});
           }
+          function isAmericanPs1Longbox(g,spec){
+            if(g.key!=="ps1"||spec.h<=150||isJpPs1(g))return false;
+            const key=ovrKey(g),meta={...(N64_SHAPES[key]||{}),...(FACE_OVR[key]?.n64meta||{})},cat=(typeof SS_CATALOG!=="undefined"&&SS_CATALOG[key])||[];
+            const region=String(meta.region||cat[0]?.region||"").toLowerCase();
+            // O formato longbox da coleção é norte-americano salvo indicação regional contrária.
+            return !region||/^(us|usa|na|ame|ca|canada|north america|united states|world|wor|ww)$/.test(region);
+          }
+          function alignAmericanPs1Longbox(front,g,spec){
+            if(!front||!isAmericanPs1Longbox(g,spec)||front.classList.contains("ps1-longbox-front"))return false;
+            const ratio=Math.max(.05,Math.min(.18,(spec.h/spec.w)*(58/941))),band=(ratio*100).toFixed(4)+"%",factor=1-ratio;
+            const insert=document.createElement("div");insert.className="ps1-longbox-insert";
+            Object.assign(insert.style,{position:"absolute",left:band,right:"0",top:"0",bottom:"0",overflow:"hidden"});
+            // Atlas/wrap: reduz somente o eixo horizontal dos offsets/dimensões em pixels.
+            const fitBackground=el=>{
+              const st=el.style;if(!st.backgroundImage||st.backgroundImage==="none")return;
+              const size=st.backgroundSize.trim().split(/\s+/),pos=st.backgroundPosition.trim().split(/\s+/);
+              const isSlice=size.some(v=>/px$/.test(v))||pos.some(v=>/px$/.test(v))||/atlas/i.test(st.backgroundImage);
+              if(isSlice){
+                if(/^[-\d.]+px$/.test(size[0]))size[0]=(parseFloat(size[0])*factor)+"px";
+                if(/^[-\d.]+px$/.test(pos[0]))pos[0]=(parseFloat(pos[0])*factor)+"px";
+                st.setProperty("background-size",size.join(" "),"important");st.backgroundPosition=pos.join(" ");
+              }else{st.setProperty("background-size","100% 100%","important");st.backgroundPosition="right center";st.backgroundRepeat="no-repeat";}
+            };
+            if(front.style.backgroundImage&&front.style.backgroundImage!=="none"){
+              for(const p of ["backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat"])insert.style[p]=front.style[p];
+              front.style.backgroundImage="none";fitBackground(insert);
+            }
+            while(front.firstChild)insert.appendChild(front.firstChild);
+            for(const art of insert.querySelectorAll(":scope > .art"))fitBackground(art);
+            const hinge=document.createElement("div");hinge.className="ps1-longbox-left";hinge.setAttribute("aria-hidden","true");
+            Object.assign(hinge.style,{position:"absolute",left:"0",top:"0",bottom:"0",width:band,backgroundImage:'url("covers/ps1-longbox-left.png")',backgroundSize:"100% 100%",backgroundRepeat:"no-repeat",backgroundPosition:"left center",pointerEvents:"none"});
+            front.classList.add("ps1-longbox-front");front.append(insert,hinge);
+            return true;
+          }
           function alignJewelFront(front,g){
             const spec=physicalCaseSpec(g);
+            if(alignAmericanPs1Longbox(front,g,spec))return;
             // Longboxes may have a clear jewel-like shell, but their
             // front inserts are rectangular, not square CD booklets.
             if(["ps1","saturn","segacd"].includes(g.key)&&spec.h>150)return;
@@ -2303,7 +2342,7 @@ jobs:
           try{ssAccess.value=sessionStorage.getItem("shelf.searchToken")||"";}catch(_){}ssAccess.addEventListener("input",()=>{try{sessionStorage.setItem("shelf.searchToken",ssAccess.value);}catch(_){}});
           let FACE_ROTATIONS={};try{FACE_ROTATIONS=JSON.parse(localStorage.getItem("shelf.faceRotations")||"{}");}catch(_){}function rotationFor(key){return {...{front:0,back:0,spine:0},...(FACE_ROTATIONS[key]||{})};}
           function makeRotationLayer(face,deg){if(!face)return;let layer=face.querySelector(":scope > .art-rotation-layer");if(!layer){layer=document.createElement("div");layer.className="art-rotation-layer";const bg=face.style.backgroundImage;if(bg&&bg!=="none"){for(const p of ["backgroundImage","backgroundSize","backgroundPosition","backgroundRepeat","backgroundColor"])layer.style[p]=face.style[p];face.style.backgroundImage="none";}while(face.firstChild)layer.appendChild(face.firstChild);face.appendChild(layer);}layer.style.transform="rotate("+deg+"deg)";}
-          function applyDetailArtRotations(cube,g){const faces=Array.from(cube.children),r=rotationFor(ovrKey(g));makeRotationLayer(faces[5],r.front);makeRotationLayer(faces[0],r.back);makeRotationLayer(faces[1],r.spine);makeRotationLayer(faces[2],r.spine);}
+          function applyDetailArtRotations(cube,g){const faces=Array.from(cube.children),r=rotationFor(ovrKey(g));makeRotationLayer(faces[5]?.querySelector(":scope > .ps1-longbox-insert")||faces[5],r.front);makeRotationLayer(faces[0],r.back);makeRotationLayer(faces[1],r.spine);makeRotationLayer(faces[2],r.spine);}
           const detailMetaTools=document.createElement("div");detailMetaTools.id="detailMetaTools";const toolButton=(icon,label)=>{const b=document.createElement("button");b.type="button";b.className="ui detail-icon";b.textContent=icon;b.title=label;b.dataset.help=label;b.setAttribute("aria-label",label);return b;};
           const updateGameButton=toolButton("⟳","Atualizar jogo e buscar descrição em PT-BR");updateGameButton.id="updateGameButton";const editDescriptionButton=toolButton("✎","Editar a descrição em PT-BR");const saveDescriptionButton=toolButton("💾","Salvar a descrição no servidor");saveDescriptionButton.hidden=true;const rotateFrontButton=toolButton("↻F","Girar a arte da frente 90 graus");const rotateBackButton=toolButton("↻V","Girar a arte do verso 90 graus");const rotateSpineButton=toolButton("↻L","Girar as artes das lombadas 90 graus");detailMetaTools.append(updateGameButton,editDescriptionButton,saveDescriptionButton,rotateFrontButton,rotateBackButton,rotateSpineButton);document.getElementById("dChips").insertAdjacentElement("afterend",detailMetaTools);
           const descriptionWrap=document.createElement("section");descriptionWrap.id="gameDescriptionWrap";descriptionWrap.innerHTML='<textarea id="gameDescription" disabled maxlength="6000" aria-label="Descrição do jogo em português"></textarea><small id="descriptionStatus" role="status"></small>';detailMetaTools.insertAdjacentElement("afterend",descriptionWrap);const gameDescription=document.getElementById("gameDescription"),descriptionStatus=document.getElementById("descriptionStatus");
