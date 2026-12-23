@@ -88,6 +88,7 @@ jobs:
                   optional = {'franchise':'Franquia','release':'Data de Lançamento','date_source':'Fonte da Data','date_region':'Região da Data'}
                   old = [{**{k:row[v] for k,v in fields.items()},**{k:row.get(v,'') for k,v in optional.items()}} for row in rows if row['Título'] and row['Plataforma']]
               if not old: raise ValueError('Colecao vazia')
+              print('Colecao CSV:', len(old), 'jogos;', sum(bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', g.get('release',''))) for g in old), 'datas completas')
           clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev','franchise','release','date_source','date_region')},'added_order':i} for i,g in enumerate(old)]
           # Data de adicao dos jogos novos = quando a estante os detecta pela 1a vez (persistido no cache).
           fs_path = pathlib.Path('.cover-cache/first_seen.json')
