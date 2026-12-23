@@ -1626,6 +1626,12 @@ jobs:
           .wc-card:hover{border-color:var(--accent)}
           .wc-card img{width:100%;height:100%;object-fit:contain;display:block}
           @media(max-width:600px){#shelfUpdated{font-size:9px;bottom:3px;right:6px}#webCoverModal{width:96vw;max-height:94vh;padding:12px}#webCoverResults{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}}
+          /* As três buscas acompanham a janela VISÍVEL, não a rolagem dos detalhes. */
+          #coverSearchPanel,#webCoverOverlay,#lbArtOverlay{position:fixed!important;inset:auto!important;top:var(--art-vv-top,0px)!important;left:var(--art-vv-left,0px)!important;width:var(--art-vv-width,100vw)!important;height:var(--art-vv-height,100vh)!important;height:var(--art-vv-height,100dvh)!important;box-sizing:border-box;align-items:center;justify-content:center;overscroll-behavior:contain;padding:12px!important}
+          #coverSearchPanel{z-index:89}
+          #coverSearchModal,#webCoverModal,#lbArtModal{max-height:100%!important;max-width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;flex-shrink:1}
+          #webCoverResults,#lbArtResults{min-height:0;overscroll-behavior:contain}
+          @media(max-width:600px){#coverSearchModal{padding:12px}#coverSearchModal input,#webCoverModal input,#lbArtModal input{font-size:16px}}
           </style>'''
           s=s.replace('</head>',cover_tools_css+'</head>',1)
           cover_tools_js=r'''
@@ -1635,7 +1641,26 @@ jobs:
           const coverSearchPanel=document.createElement("section");
           coverSearchPanel.id="coverSearchPanel";
           coverSearchPanel.innerHTML='<input class="ui" id="coverSearchQuery" aria-label="Termo para buscar capas" placeholder="Nome, plataforma ou edição"><div id="coverSearchLinks"></div><div id="coverSearchCandidates"></div><small>Resultados ScreenScraper sincronizados pelo GitHub. Escolha uma edição. Alterações manuais ficam neste navegador.</small>';
-          document.getElementById("dOvrSave").closest(".ovr").insertAdjacentElement("afterend",coverSearchPanel);
+          // Portal: fora do detalhe rolável e de seus filtros/transformações.
+          document.body.appendChild(coverSearchPanel);
+          const artViewport=window.visualViewport;
+          if(artViewport){
+            let artViewportFrame=0;
+            const updateArtViewport=()=>{
+              artViewportFrame=0;
+              const root=document.documentElement.style;
+              root.setProperty("--art-vv-top",artViewport.offsetTop+"px");
+              root.setProperty("--art-vv-left",artViewport.offsetLeft+"px");
+              root.setProperty("--art-vv-width",artViewport.width+"px");
+              root.setProperty("--art-vv-height",artViewport.height+"px");
+            };
+            const queueArtViewport=()=>{if(!artViewportFrame)artViewportFrame=requestAnimationFrame(updateArtViewport);};
+            updateArtViewport();
+            artViewport.addEventListener("resize",queueArtViewport,{passive:true});
+            artViewport.addEventListener("scroll",queueArtViewport,{passive:true});
+            window.addEventListener("resize",queueArtViewport,{passive:true});
+            window.addEventListener("pageshow",queueArtViewport);
+          }
           const coverQuery=document.getElementById("coverSearchQuery");
           const liveBox=document.createElement("section");
           liveBox.style.cssText="display:flex;flex-direction:column;gap:6px;min-width:0";
