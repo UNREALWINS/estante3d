@@ -85,21 +85,39 @@ jobs:
                   fields = {'t':'Título','p':'Plataforma','g':'Gênero','y':'Ano de Lançamento','pub':'Publicador','dev':'Desenvolvedor'}
                   if 'Ano' in rows.fieldnames and fields['y'] not in rows.fieldnames: fields['y']='Ano'
                   if not set(fields.values()).issubset(rows.fieldnames): raise ValueError('Cabecalho invalido')
-                  optional = {'franchise':'Franquia','release':'Data de Lançamento','date_source':'Fonte da Data','date_region':'Região da Data'}
+                  optional = {'franchise':'Franquia','release':'Data de Lançamento','date_source':'Fonte da Data','date_region':'Região da Data','instance_id':'ID do exemplar'}
                   old = [{**{k:row[v] for k,v in fields.items()},**{k:row.get(v,'') for k,v in optional.items()}} for row in rows if row['Título'] and row['Plataforma']]
               if not old: raise ValueError('Colecao vazia')
               print('Colecao CSV:', len(old), 'jogos;', sum(bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', g.get('release',''))) for g in old), 'datas completas')
-          clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev','franchise','release','date_source','date_region')},'added_order':i} for i,g in enumerate(old)]
+          clean = [{**{k:g.get(k,'') for k in ('t','p','g','y','pub','dev','franchise','release','date_source','date_region','instance_id')},'added_order':i} for i,g in enumerate(old)]
           # Data de adicao dos jogos novos = quando a estante os detecta pela 1a vez (persistido no cache).
           fs_path = pathlib.Path('.cover-cache/first_seen.json')
           try: first_seen = json.loads(fs_path.read_text(encoding='utf-8')) if fs_path.is_file() else {}
           except Exception: first_seen = {}
           _now = int(time.time())
           _occ = {}
+          _totals = {}
+          for g in clean:
+              base = g['p'] + '|' + g['t']
+              _totals[base] = _totals.get(base, 0) + 1
+          _explicit = [g['instance_id'] for g in clean if g['instance_id']]
+          assert len(_explicit) == len(set(_explicit)), 'IDs de exemplares duplicados no CSV'
+          _used = set(_explicit)
           for g in clean:
               base = g['p'] + '|' + g['t']
               n = _occ.get(base, 0); _occ[base] = n + 1
               g['occ'] = n
+              g['copy_total'] = _totals[base]
+              g['copy_no'] = n + 1
+              if not g['instance_id']:
+                  candidate = base
+                  i = 2
+                  while candidate in _used:
+                      candidate = base + '#exemplar-' + str(i)
+                      i += 1
+                  g['instance_id'] = candidate
+                  _used.add(candidate)
+              assert 3 <= len(g['instance_id']) <= 260, 'ID de exemplar inválido'
               fkey = base if n == 0 else base + '#' + str(n)
               if fkey not in first_seen: first_seen[fkey] = _now
               g['first_seen'] = first_seen[fkey]
@@ -2093,7 +2111,7 @@ jobs:
           assert s.count('centerX=totalW*0.05;')>=1
           s=s.replace('centerX=totalW*0.05;','centerX=(sort==="added")?(layout.length?layout[layout.length-1].x+layout[layout.length-1].D/2:0):(sort==="year"||sort==="franchise")?(layout[0]?layout[0].x+layout[0].D/2:0):totalW*0.05;',1)
           assert s.count('t:r.t, p:r.p,')==1
-          s=s.replace('t:r.t, p:r.p,','added_order:r.added_order, franchise:r.franchise||"", release:r.release||"", date_source:r.date_source||"", date_region:r.date_region||"", t:r.t, p:r.p,',1)
+          s=s.replace('t:r.t, p:r.p,','instance_id:r.instance_id, occ:r.occ, copy_no:r.copy_no, copy_total:r.copy_total, first_seen:r.first_seen, added_order:r.added_order, franchise:r.franchise||"", release:r.release||"", date_source:r.date_source||"", date_region:r.date_region||"", t:r.t, p:r.p,',1)
           sorting_js='''function compareRelease(a,b){const key=g=>{let d=String(g.release||g.y||"");return /^\\d{4}(?:-\\d{2}(?:-\\d{2})?)?$/.test(d)?d+(d.length===4?"-99-99":d.length===7?"-99":""):"9999-99-99";};return key(a).localeCompare(key(b));}function compareFranchise(a,b){const name=g=>String(g.franchise||g.t||"").replace(/^The\\s+/i,"");const cmp=(x,y)=>x.localeCompare(y,"pt-BR",{sensitivity:"base",numeric:true});return cmp(name(a),name(b))||compareRelease(a,b)||cmp(a.t,b.t)||cmp(a.p,b.p)||(a.added_order||0)-(b.added_order||0);}'''
           assert s.count('const ALL = (window.__GAMES__||[]).map')==1
           s=s.replace('const ALL = (window.__GAMES__||[]).map',sorting_js+'\nconst ALL = (window.__GAMES__||[]).map',1)
@@ -2467,6 +2485,9 @@ jobs:
           s=s.replace('function select(idx){',detail_tools_js+'\nfunction select(idx){',1)
           assert s.count('  const cur=OVR[ovrKey(g)]||"";')==1
           s=s.replace('  const cur=OVR[ovrKey(g)]||"";','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  applyEnrichment(g);\n  hydrateServerGame(g);\n  const cur=OVR[ovrKey(g)]||"";',1)
+          # Mantém os catálogos públicos por título e a personalização por exemplar.
+          from scripts.individual_copies import patch_html
+          s = patch_html(s)
           p.write_text(s, encoding='utf-8')
           PY
       - name: Otimizar imagens para o limite do GitHub Pages
@@ -2546,7 +2567,8 @@ jobs:
           jsp = pathlib.Path('visual-upgrade.js')
           js = ''
           if jsp.exists() and '</body>' in s and 'jax-visual-js' not in s:
-              js = jsp.read_text(encoding='utf-8')
+              from scripts.individual_copies import patch_catalog_lookups
+              js = patch_catalog_lookups(jsp.read_text(encoding='utf-8'))
               s = s.replace('</body>', '<script id="jax-visual-js">\n' + js + '\n</script>\n</body>', 1)
           p.write_text(s, encoding='utf-8')
           print('Acabamento visual aplicado:', len(css), 'bytes de CSS +', len(js), 'bytes de JS')
