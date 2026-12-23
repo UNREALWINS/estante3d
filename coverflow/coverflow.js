@@ -395,7 +395,7 @@ function init(){
    const g=focused();
    $("cfTitle").textContent=g?displayTitle(g):"Nenhum jogo";
    const meta=$("cfMeta");meta.replaceChildren();
-   if(g){const p=document.createElement("span");p.className="cf-platform-pill";p.textContent=(SPECS[g.key]||{}).label||g.p;meta.append(p);for(const str of [g.y,g.g,g.pub].filter(Boolean)){const x=document.createElement("span");x.textContent=str;meta.append(x);}}
+   if(g){const p=document.createElement("span");p.className="cf-platform-pill";p.textContent=(SPECS[g.key]||{}).label||g.p;meta.append(p);for(const str of [g.copy_total>1?"Exemplar "+g.copy_no+"/"+g.copy_total:"",g.y,g.g,g.pub].filter(Boolean)){const x=document.createElement("span");x.textContent=str;meta.append(x);}}
    $("cfPosition").textContent=g?String(active+1)+" de "+items.length:"0 jogos";
    $("cfDetails").disabled=!g; $("cfTrailerButton").disabled=!g; $("cfPrev").disabled=!g||active<=0; $("cfNext").disabled=!g||active>=items.length-1;
    $("cfEmpty").hidden=!!g;range.disabled=items.length<2;
