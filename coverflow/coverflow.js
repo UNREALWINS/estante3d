@@ -326,7 +326,7 @@ function init(){
    // específicas de cada formato são aplicadas uma única vez, antes do build.
    const spec=typeof dvdDetailWidth==="function"?dvdDetailWidth(shelfSpec,$("dCover"),g):shelfSpec;
    const el=document.createElement("div");el.className="cf-slot";el.dataset.cfIndex=String(i);
-   el.setAttribute("role","button");el.tabIndex=-1;el.setAttribute("aria-label",g.t+" · "+g.p);
+   el.setAttribute("role","button");el.tabIndex=-1;el.setAttribute("aria-label",displayTitle(g)+" · "+g.p);
    const host=document.createElement("div");host.className="cf-model";
    el.appendChild(host);track.appendChild(el);
    try{drawing=true;buildCube(g,spec,host);}
@@ -393,7 +393,7 @@ function init(){
  function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
  function updateMeta(){
    const g=focused();
-   $("cfTitle").textContent=g?g.t:"Nenhum jogo";
+   $("cfTitle").textContent=g?displayTitle(g):"Nenhum jogo";
    const meta=$("cfMeta");meta.replaceChildren();
    if(g){const p=document.createElement("span");p.className="cf-platform-pill";p.textContent=(SPECS[g.key]||{}).label||g.p;meta.append(p);for(const str of [g.y,g.g,g.pub].filter(Boolean)){const x=document.createElement("span");x.textContent=str;meta.append(x);}}
    $("cfPosition").textContent=g?String(active+1)+" de "+items.length:"0 jogos";
@@ -403,14 +403,15 @@ function init(){
  function filter(){
    stopTrailer();cancel();const old=focused();
    const q=normalize(search.value);
-   items=ALL.filter(g=>(!platform.value||platform.value===g.key)&&(!genre.value||genreParts(g).includes(genre.value))&&(!q||normalize([g.t,g.p,g.g,g.pub,g.dev].join(" ")).includes(q)));
-   const byTitle=(a,b)=>a.t.localeCompare(b.t,"pt-BR",{sensitivity:"base"});
+   items=ALL.filter(g=>(!platform.value||platform.value===g.key)&&(!genre.value||genreParts(g).includes(genre.value))&&(!q||normalize([displayTitle(g),g.t,g.p,g.g,g.pub,g.dev].join(" ")).includes(q)));
+   const byTitle=(a,b)=>displayTitle(a).localeCompare(displayTitle(b),"pt-BR",{sensitivity:"base"});
    items.sort((a,b)=>sort.value==="platform"?a.p.localeCompare(b.p,"pt-BR")||byTitle(a,b):sort.value==="franchise"?compareFranchise(a,b):sort.value==="year"?compareRelease(b,a)||byTitle(a,b):sort.value==="added"?(b.added_order||0)-(a.added_order||0):byTitle(a,b));
    let prior=items.indexOf(old);
    if(initial){let saved="";try{saved=localStorage.getItem("coverflow.focus")||"";}catch(_){}prior=items.findIndex(g=>ovrKey(g)===saved);if(prior<0)prior=items.findIndex(g=>g.t==="Samurai Western");if(prior<0)prior=Math.min(3,items.length-1);initial=false;}
    position=Math.max(0,prior);active=-1;range.max=String(Math.max(0,items.length-1));
    rebuildCards();updateMeta();
  }
+ window.addEventListener("shelf-title-change",()=>{updateMeta();});
  function cancel(){
    if(animation)cancelAnimationFrame(animation);
    if(drawFrame)cancelAnimationFrame(drawFrame);
