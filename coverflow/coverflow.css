@@ -143,7 +143,7 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 @media(max-height:500px) and (min-width:701px){#cfTrailerScreen{height:48dvh;min-height:200px}}
 
 /* Feedback na cena, sem alterar altura ou posição das capas. */
-#cfVideoFeedback{position:absolute;z-index:5;bottom:clamp(10px,2vh,20px);left:50%;transform:translateX(-50%);width:min(300px,80%);text-align:center;color:#c6d3e0;font-size:11px;pointer-events:none;text-shadow:0 1px 4px #000}
+#cfVideoFeedback{position:absolute;grid-area:2/1/3/2;z-index:5;bottom:clamp(10px,2vh,20px);left:50%;transform:translateX(-50%);width:min(300px,80%);text-align:center;color:#c6d3e0;font-size:11px;pointer-events:none;text-shadow:0 1px 4px #000}
 #cfVideoFeedback[hidden],#cfModalProgress[hidden]{display:none!important}
 .cf-video-progress{display:block;height:2px;margin-top:5px;border-radius:3px;background:#6a9fc42b;overflow:hidden;position:relative}
 #cfVideoFeedback:not(.busy) .cf-video-progress{visibility:hidden}
@@ -161,3 +161,9 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 #cfManualVideo input{flex:1;min-width:0;background:#1d2633;color:#fff;border:1px solid #65728665;border-radius:7px;padding:6px;font-size:13px}
 #cfSuggestionStatus{font-size:11px;color:#a0adc0}
 @media(max-width:700px){#cfTrailerSuggestionsGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.cf-video-choice img{max-height:56px}.cf-video-label{font-size:10px}#cfManualVideo input{font-size:16px}}
+
+/* Mobile: status abaixo do carrossel sem deslocar os modelos nem cobrir o título. */
+@media(max-width:700px) and (orientation:portrait){
+  #cfVideoFeedback{top:calc(100% + 5px);bottom:auto;line-height:1.3;overflow-wrap:anywhere}
+  .cf-info{padding-top:42px}
+}
