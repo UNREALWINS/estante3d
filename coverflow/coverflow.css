@@ -30,7 +30,7 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 .cf-info{position:relative;z-index:3;text-align:center;display:grid;justify-items:center;gap:10px;padding:0 20px max(18px,env(safe-area-inset-bottom));margin-top:-4px}
 #cfTitle{font-size:clamp(23px,3.2vw,46px);line-height:1.09;letter-spacing:-.035em;margin:0;font-weight:760;max-width:95vw;text-wrap:balance}
 #cfMeta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:9px;color:#b3bfce;font-size:13px;max-width:90vw}
-#cfMeta span:not(:first-child)::before{content:"·";margin-right:9px;color:#6a7688}
+#cfMeta > span:not(:first-child)::before,#cfMeta .cf-meta-track > span::before{content:"·";margin-right:9px;color:#6a7688}
 .cf-platform-pill{font-weight:650;background:#2871c7;border-radius:5px;padding:3px 8px;color:white}
 .cf-navigation{display:flex;align-items:center;justify-content:center;gap:12px;width:min(100%,580px)}
 .cf-navigation button{display:grid;place-items:center;background:#ffffff14;border:1px solid #ffffff14;border-radius:100%;width:40px;height:40px;flex:none;color:white;cursor:pointer}
@@ -166,4 +166,25 @@ body.coverflow-mode>header,body.coverflow-mode>#stage,body.coverflow-mode>#floor
 @media(max-width:700px) and (orientation:portrait){
   #cfVideoFeedback{top:calc(100% + 5px);bottom:auto;line-height:1.3;overflow-wrap:anywhere}
   .cf-info{padding-top:42px}
+}
+
+/* Preserve desktop metadata and use a single moving line only on mobile. */
+.cf-meta-window,.cf-meta-track{display:contents}
+#cfForgetAccess{background:#1d2633;border:1px solid #65728675;border-radius:6px;color:#f3f5f9;padding:6px 8px;cursor:pointer;text-align:left}
+#cfAccessStatus{color:#a0adc0;font-size:11px}
+#cfAccessStatus:empty{display:none}
+@media(max-width:700px){
+  #cfTitle{max-height:none;overflow:visible;line-height:1.16;min-width:0;padding-bottom:1px}
+  #cfTitle.cf-long-title{font-size:clamp(17px,4.8vw,27px)}
+  #cfMeta{width:100%;max-width:90vw;min-width:0;flex-wrap:nowrap;white-space:nowrap;max-height:none;overflow:hidden;gap:7px}
+  #cfMeta > span{flex:none}
+  .cf-meta-window{display:block;flex:0 1 auto;min-width:0;overflow:hidden}
+  .cf-meta-track{display:flex;width:max-content;align-items:center;gap:8px;white-space:nowrap}
+  .cf-meta-track > span{flex:none}
+  .cf-meta-overflow .cf-meta-track{animation:cfMetaMarquee var(--cf-meta-duration,8s) ease-in-out infinite alternate;animation-delay:.8s}
+  @keyframes cfMetaMarquee{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--cf-meta-travel,0px))}}
+}
+@media(max-width:700px) and (prefers-reduced-motion:reduce){
+  .cf-meta-overflow{overflow-x:auto;scrollbar-width:none}
+  .cf-meta-overflow .cf-meta-track{animation:none}
 }
