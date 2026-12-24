@@ -6,7 +6,7 @@ function init(){
  if(document.getElementById("cfApp"))return;
  if(typeof ALL==="undefined"||typeof buildCube!=="function"||typeof physicalCaseSpec!=="function"){return;}
  const app=document.createElement("main"); app.id="cfApp";
- app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><label class="cf-spin-toggle"><span>Girar capa central em 3D</span><input type="checkbox" role="switch" id="cfSpin" aria-label="Girar capa central em 3D"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Vídeo de fundo (teste)</span><input type="checkbox" role="switch" id="cfVideo" aria-label="Vídeo de fundo"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Som do vídeo</span><input type="checkbox" role="switch" id="cfVideoSound" aria-label="Som do vídeo"><span class="cf-switch-track" aria-hidden="true"></span></label><div id="cfVideoAccess" hidden><input type="password" id="cfVideoToken" autocomplete="off" placeholder="Código de acesso" aria-label="Código de acesso à busca"><button type="button" id="cfVideoConnect">Conectar</button></div><small id="cfVideoStatus" hidden></small><a id="cfVideoLink" class="cf-shelf-link" target="_blank" rel="noopener noreferrer" hidden>Abrir trailer no YouTube</a><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
+ app.innerHTML=`<header class="cf-header"><div class="cf-brand"><strong>UNREALGAMES</strong><span>Coverflow</span></div><label class="cf-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="cfSearch" type="search" placeholder="Buscar jogo..." aria-label="Buscar jogo"></label><details id="cfMenu"><summary title="Opções do Coverflow" aria-label="Opções do Coverflow"><span aria-hidden="true">☰</span></summary><div class="cf-filters"><label class="cf-remember"><input type="checkbox" id="cfRemember"> Lembrar última visualização</label><label class="cf-spin-toggle"><span>Girar capa central em 3D</span><input type="checkbox" role="switch" id="cfSpin" aria-label="Girar capa central em 3D"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Vídeo de fundo (teste)</span><input type="checkbox" role="switch" id="cfVideo" aria-label="Vídeo de fundo"><span class="cf-switch-track" aria-hidden="true"></span></label><label class="cf-spin-toggle"><span>Som do vídeo</span><input type="checkbox" role="switch" id="cfVideoSound" aria-label="Som do vídeo"><span class="cf-switch-track" aria-hidden="true"></span></label><div id="cfVideoAccess" hidden><input type="password" id="cfVideoToken" autocomplete="off" placeholder="Código de acesso" aria-label="Código de acesso à busca"><button type="button" id="cfVideoConnect">Conectar</button></div><label class="cf-remember"><input type="checkbox" id="cfRememberAccess"> Lembrar acesso por 90 dias</label><button type="button" id="cfForgetAccess">Esquecer acesso deste aparelho</button><small id="cfAccessStatus" role="status"></small><small id="cfVideoStatus" hidden></small><a id="cfVideoLink" class="cf-shelf-link" target="_blank" rel="noopener noreferrer" hidden>Abrir trailer no YouTube</a><select id="cfPlatform" aria-label="Plataforma"><option value="">Todas as plataformas</option></select><select id="cfGenre" aria-label="Gênero"><option value="">Todos os gêneros</option></select><select id="cfSort" aria-label="Ordenar"><option value="title">Título · A–Z</option><option value="platform">Plataforma</option><option value="year">Lançamento</option><option value="franchise">Franquia · A–Z + lançamento</option><option value="added">Adicionados recentemente</option></select><a class="cf-shelf-link" href="./" title="Abrir Estante 3D" aria-label="Abrir Estante 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 4v16M19 4v16M5 11h14M8 5v6M12 5v6M15 5v6M9 12v8M14 12v8"/></svg><span>Estante 3D</span></a></div></details></header>
  <section id="cfStage" aria-label="Carrossel de jogos" tabindex="0"><div class="cf-light"></div><div class="cf-floor"></div><div id="cfTrack"></div><div id="cfEmpty" hidden>Nenhum jogo encontrado.</div></section><div id="cfVideoFeedback" hidden role="status" aria-live="polite"><span id="cfVideoFeedbackText"></span><span class="cf-video-progress" aria-hidden="true"></span></div>
  <section class="cf-info" aria-live="polite"><h1 id="cfTitle">Carregando coleção…</h1><div id="cfMeta"></div><div class="cf-navigation"><button id="cfPrev" aria-label="Jogo anterior" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input id="cfRange" type="range" min="0" max="0" value="0" aria-label="Posição na coleção"><span id="cfPosition"></span><button id="cfNext" aria-label="Próximo jogo" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div><div class="cf-action-row"><button id="cfDetails" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg> Ver detalhes</button><button id="cfTrailerButton" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 19 12 9 18.5Z"/></svg> Trailer</button></div><small class="cf-hint">↔ Arraste para navegar · Toque na capa central para abrir</small></section>`;
  document.body.appendChild(app);
@@ -154,7 +154,7 @@ function init(){
    trailerLayer.replaceChildren();videoLink.hidden=true;trailerStatus("");
  }
  function token(){return typeof ssAccess!=="undefined"?ssAccess.value.trim():"";}
- function setToken(value){if(typeof ssAccess!=="undefined"){ssAccess.value=value.trim();ssAccess.dispatchEvent(new Event("input"));}}
+ function setToken(value){if(typeof ssAccess!=="undefined"){ssAccess.value=value.trim();ssAccess.dispatchEvent(new Event("input"));ssAccess.dispatchEvent(new Event("change"));}}
  function preconnect(){
    for(const href of ["https://www.youtube.com","https://www.youtube-nocookie.com","https://i.ytimg.com"]){
      if(document.querySelector('link[rel="preconnect"][href="'+href+'"]'))continue;
@@ -299,6 +299,12 @@ function init(){
  videoToggle.addEventListener("change",()=>{try{localStorage.setItem("coverflow.video",videoToggle.checked?"1":"0");}catch(_){}stopTrailer();trailerStatus("");videoAccess.hidden=true;syncTrailer();});
  videoSound.addEventListener("change",()=>{try{localStorage.setItem("coverflow.videoSound",videoSound.checked?"1":"0");}catch(_){}setVideoSound();});
  $("cfVideoConnect").addEventListener("click",()=>{setToken(videoToken.value);videoToken.value="";stopTrailer();syncTrailer();});
+ const accessRemember=$("cfRememberAccess"),accessStatus=$("cfAccessStatus");
+ function syncAccessMenu(message=""){accessRemember.checked=!!window.__shelfAccess?.enabled;accessStatus.textContent=message||(window.__shelfAccess?.saved?"Acesso lembrado neste aparelho.":"");}
+ syncAccessMenu();
+ accessRemember.addEventListener("change",()=>window.__shelfAccess?.setRemember(accessRemember.checked));
+ $("cfForgetAccess").addEventListener("click",()=>{window.__shelfAccess?.forget();stopTrailer();syncTrailer();});
+ window.addEventListener("shelf-access-change",e=>syncAccessMenu(e.detail?.message||""));
  document.addEventListener("visibilitychange",()=>{if(document.hidden)pauseForTab();else resumeFromTab();});
  window.addEventListener("blur",()=>setTimeout(()=>{if(document.hidden||!document.hasFocus())pauseForTab();},0));
  window.addEventListener("focus",()=>setTimeout(resumeFromTab,0));
@@ -391,11 +397,39 @@ function init(){
    ensureSpin();syncTrailer();
  }
  function queueDraw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw();});}
+ let metaFrame=0;
+ const metaMobile=matchMedia("(max-width:700px)");
+ function queueMetaMarquee(){
+   if(metaFrame)cancelAnimationFrame(metaFrame);
+   metaFrame=requestAnimationFrame(()=>{
+     metaFrame=0;
+     const viewport=$("cfMeta").querySelector(".cf-meta-window"),track=viewport?.firstElementChild;
+     if(!viewport||!track)return;
+     const distance=Math.ceil(track.scrollWidth-viewport.clientWidth);
+     const overflow=metaMobile.matches&&distance>2;
+     if(overflow){track.style.setProperty("--cf-meta-travel",(-distance)+"px");track.style.setProperty("--cf-meta-duration",Math.max(5,2+distance/27)+"s");}
+     viewport.classList.toggle("cf-meta-overflow",overflow);
+   });
+ }
+ window.addEventListener("resize",queueMetaMarquee,{passive:true});
+ if(typeof ResizeObserver!=="undefined")new ResizeObserver(queueMetaMarquee).observe($("cfMeta"));
  function updateMeta(){
    const g=focused();
    $("cfTitle").textContent=g?displayTitle(g):"Nenhum jogo";
    const meta=$("cfMeta");meta.replaceChildren();
-   if(g){const p=document.createElement("span");p.className="cf-platform-pill";p.textContent=(SPECS[g.key]||{}).label||g.p;meta.append(p);for(const str of [g.copy_total>1?"Exemplar "+g.copy_no+"/"+g.copy_total:"",g.y,g.g,g.pub].filter(Boolean)){const x=document.createElement("span");x.textContent=str;meta.append(x);}}
+   if(g){
+     const p=document.createElement("span");p.className="cf-platform-pill";p.textContent=(SPECS[g.key]||{}).label||g.p;meta.append(p);
+     if(g.y){const year=document.createElement("span");year.textContent=g.y;meta.append(year);}
+     const values=[g.copy_total>1?"Exemplar "+g.copy_no+"/"+g.copy_total:"",g.g,g.pub].filter(Boolean);
+     if(values.length){
+       const viewport=document.createElement("div"),track=document.createElement("div");
+       viewport.className="cf-meta-window";track.className="cf-meta-track";
+       for(const str of values){const x=document.createElement("span");x.textContent=str;track.append(x);}
+       viewport.append(track);meta.append(viewport);
+     }
+   }
+   $("cfTitle").classList.toggle("cf-long-title",($("cfTitle").textContent||"").length>46);
+   queueMetaMarquee();
    $("cfPosition").textContent=g?String(active+1)+" de "+items.length:"0 jogos";
    $("cfDetails").disabled=!g; $("cfTrailerButton").disabled=!g; $("cfPrev").disabled=!g||active<=0; $("cfNext").disabled=!g||active>=items.length-1;
    $("cfEmpty").hidden=!!g;range.disabled=items.length<2;

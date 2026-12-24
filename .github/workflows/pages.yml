@@ -2,7 +2,7 @@ name: Publicar estante
 on:
   push:
     branches: [main]
-    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps1-longbox-left.png', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**', 'ui-sounds/**', 'launchbox-art.js']
+    paths: ['estante-site.zip', '.github/workflows/pages.yml', 'visual-upgrade.css', 'visual-upgrade.js', 'gate.css', 'gate.js', 'enrich.json', 'ps1-jewel-left.jpeg', 'ps1-longbox-left.png', 'ps3-case.js', 'ps3-case.css', 'ps4-case.js', 'ps4-case.css', 'dvd-case.js', 'dvd-case.css', 'coverflow/**', 'ui-sounds/**', 'launchbox-art.js', 'access-remember.js']
   workflow_dispatch:
 permissions:
   contents: read
@@ -2440,7 +2440,7 @@ jobs:
           const SERVER_BASE="https://estante3d-search.maikeandre.workers.dev";
           async function stateRequest(key,method="GET",data=null){const token=ssAccess.value.trim();if(!token&&method!=="GET")throw Error("Informe a senha do ScreenScraper para salvar no servidor.");const url=new URL(SERVER_BASE+"/state");url.searchParams.set("key",key);const res=await fetch(url,{method,headers:{...(token?{Authorization:"Bearer "+token}:{}),...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined,cache:"no-store"});if(!res.ok){let msg="Falha no servidor ("+res.status+")";try{msg=(await res.json()).error||msg;}catch(_){}throw Error(msg);}return res.json();}
           async function saveGameState(key,data){return stateRequest(key,"PUT",data);}
-          try{ssAccess.value=sessionStorage.getItem("shelf.searchToken")||"";}catch(_){}ssAccess.addEventListener("input",()=>{try{sessionStorage.setItem("shelf.searchToken",ssAccess.value);}catch(_){}});
+          __SHELF_ACCESS_REMEMBER__
           let TITLE_ALIASES={};try{TITLE_ALIASES=JSON.parse(localStorage.getItem("shelf.titleAliases")||"{}")||{};}catch(_){}
           const TITLE_PINNED=new Set(),TITLE_WRITES=new Map();try{for(const k of JSON.parse(localStorage.getItem("shelf.titlePending")||"[]"))TITLE_PINNED.add(k);}catch(_){}
           function persistTitlePending(){try{localStorage.setItem("shelf.titlePending",JSON.stringify([...TITLE_PINNED]));}catch(_){}}
@@ -2482,6 +2482,7 @@ jobs:
           assert s.count('  host.appendChild(cube);')==1
           s=s.replace('  host.appendChild(cube);','  applyDetailArtRotations(cube,g);\n  if(host.id==="dCover"&&isVitaCase(g))cube.style.scale=String(133/171);\n  host.appendChild(cube);',1)
           assert s.count('function select(idx){')==1
+          detail_tools_js=detail_tools_js.replace('__SHELF_ACCESS_REMEMBER__',pathlib.Path('access-remember.js').read_text(encoding='utf-8'),1)
           s=s.replace('function select(idx){',detail_tools_js+'\nfunction select(idx){',1)
           assert s.count('  const cur=OVR[ovrKey(g)]||"";')==1
           s=s.replace('  const cur=OVR[ovrKey(g)]||"";','  gameDescription.value="";gameDescription.disabled=true;saveDescriptionButton.hidden=true;descriptionStatus.textContent="";\n  applyEnrichment(g);\n  hydrateServerGame(g);\n  const cur=OVR[ovrKey(g)]||"";',1)
