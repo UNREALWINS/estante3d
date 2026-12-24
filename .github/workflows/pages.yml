@@ -2285,7 +2285,7 @@ jobs:
           function stretchLongboxFront(front,g){
             if(front?.classList.contains("ps1-longbox-front")||front?.classList.contains("saturn-longbox-front"))return;
             if(!front||!gameStretch(g)||!["ps1","saturn","segacd"].includes(g.key)||physicalCaseSpec(g).h<=150)return;
-            // Saturn and Sega CD longboxes use the whole rectangular panel. Preserve atlas/wrap slices.
+            // Longboxes with a dedicated insert are handled above. Preserve atlas/wrap slices.
             if(["saturn","segacd"].includes(g.key)&&!front.querySelector(":scope > img"))return;
             front.classList.add("stretch-longbox-front");
             front.style.backgroundSize="100% 100%";
@@ -2334,7 +2334,7 @@ jobs:
             return true;
           }
           function alignSaturnLongboxFront(front,g,spec){
-            if(!front||g.key!=="saturn"||spec.h<=150)return false;
+            if(!front||!["saturn","segacd"].includes(g.key)||spec.h<=150)return false;
             if(front.classList.contains("saturn-longbox-front"))return true;
             const ratio=Math.max(.05,Math.min(.18,(spec.h/spec.w)*(58/941))),band=(ratio*100).toFixed(4)+"%",factor=1-ratio;
             const insert=document.createElement("div");insert.className="saturn-longbox-insert";
